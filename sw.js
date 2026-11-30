@@ -1,6 +1,6 @@
 /* vn-engine Service Worker: cache-first app shell & asset caching */
 const CACHE_PREFIX = 'vn-engine-cache-';
-const CACHE_VERSION = 'v1-6b202fb814';
+const CACHE_VERSION = 'v1-abb4f630c3';
 const CACHE_NAME = `${CACHE_PREFIX}${CACHE_VERSION}`;
 
 const PRECACHE_URLS = [
@@ -44,6 +44,7 @@ const PRECACHE_URLS = [
   "./.git/objects/45/4ad4b49a335e355770527baa728af9f6827e42",
   "./.git/objects/45/fed1700bb86706f1c6e021cf6396bd7182418b",
   "./.git/objects/4b/6441dfdd020b8f648c3e0357a7dbec68a07f03",
+  "./.git/objects/56/301a3bc00806996758933a4f2cb507a820de04",
   "./.git/objects/56/7112ee41d0b0d4b4b9c5253eb9473174464e5d",
   "./.git/objects/5b/8e067dd043394a7288575e139d640c992a4576",
   "./.git/objects/5f/9cfb60b85c0ef4730f2cd56a5fe39cc9ac9000",
@@ -66,6 +67,8 @@ const PRECACHE_URLS = [
   "./.git/objects/98/7a418f244f746b7c23a1e740082a72bf5f7284",
   "./.git/objects/9a/dd7b7e8cef2b13a8ad515c8847847dd8e3b22a",
   "./.git/objects/9f/486a452fa4789a06827bd25aede7aa0877f132",
+  "./.git/objects/9f/dc4ed07aebf44d3ad66c679c6a74cd51f3707e",
+  "./.git/objects/a2/e20c80c5d6942bbe57ecd5432efc6d4692cc89",
   "./.git/objects/b4/452686e9158cc5d4c1c70c27ae774130faf632",
   "./.git/objects/c1/e05400fcab59c5ac3ffc61045ba8f86433cbf2",
   "./.git/objects/c9/ab5091e35bdffc146c8228288a52e29cae9c02",
@@ -98,7 +101,9 @@ const PRECACHE_URLS = [
   "./assets/index-CbOFw0iD.js",
   "./assets/index-DR6D4c-I.js",
   "./assets/index-DTRnf3Ud.css",
+  "./assets/index-Dy-vGo6j.js",
   "./assets/index-Q1y6ASQI.css",
+  "./assets/index-jZ4r4yZp.css",
   "./assets/index-vhRJsVwZ.js",
   "./icons/apple-touch-icon-180.png",
   "./icons/icon-192.png",
