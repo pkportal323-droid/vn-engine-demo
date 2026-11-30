@@ -1,6 +1,6 @@
 /* vn-engine Service Worker: cache-first app shell & asset caching */
 const CACHE_PREFIX = 'vn-engine-cache-';
-const CACHE_VERSION = 'v1-bfbdaced35';
+const CACHE_VERSION = 'v1-d0146aa1cb';
 const CACHE_NAME = `${CACHE_PREFIX}${CACHE_VERSION}`;
 
 const PRECACHE_URLS = [
@@ -32,8 +32,12 @@ const PRECACHE_URLS = [
   "./.git/objects/08/fe7a4af3d2c06459ed082fddd2f34abeaa3a91",
   "./.git/objects/0b/21902d03c4ca769fa440455d7c1752bb6792de",
   "./.git/objects/1b/cfa3ffc35fe35c66eb5b148c6a4a9460008c92",
+  "./.git/objects/25/90e2f56b13d7c03f5ef4592f713722bb8f034f",
+  "./.git/objects/2a/409f1d848fdf1028752d5b5e0caa01f0ff1017",
   "./.git/objects/2d/a17a1cf58a407237bce1aa6384e1120a0d80d1",
   "./.git/objects/45/fed1700bb86706f1c6e021cf6396bd7182418b",
+  "./.git/objects/4b/6441dfdd020b8f648c3e0357a7dbec68a07f03",
+  "./.git/objects/56/7112ee41d0b0d4b4b9c5253eb9473174464e5d",
   "./.git/objects/5b/8e067dd043394a7288575e139d640c992a4576",
   "./.git/objects/63/97c06438b3a5f619c073a0410432e19545e4bb",
   "./.git/objects/63/a5b2a60f2d794eda721a18f6d676cd772aef7e",
@@ -41,11 +45,14 @@ const PRECACHE_URLS = [
   "./.git/objects/69/d14118804758e0539697c94367df726f141fe6",
   "./.git/objects/6d/378001de7d16da736ad26e966840bc3b34c750",
   "./.git/objects/79/e68b7514a2252ab6ce6100a8d958732dee4f65",
+  "./.git/objects/7d/86feea3209e89723af5da26ed3efd1cf767544",
   "./.git/objects/7f/1f5b99aa4811d384891752db9f0543c777c10a",
   "./.git/objects/81/33e059ecc3030be3a3fdc56c5787071d111ff8",
   "./.git/objects/8b/f009ac0ca71a4f43f934283ef0fc89eae8adad",
   "./.git/objects/8d/e920dfafbea6005295dbe2574a965829c60f3b",
   "./.git/objects/9a/dd7b7e8cef2b13a8ad515c8847847dd8e3b22a",
+  "./.git/objects/9f/486a452fa4789a06827bd25aede7aa0877f132",
+  "./.git/objects/b4/452686e9158cc5d4c1c70c27ae774130faf632",
   "./.git/objects/d3/cbd32fe940f6c4a3033e5120d27b55a38bc6f4",
   "./.git/objects/d4/6e54e223d201299ed90fb5cef8e4183682ff6a",
   "./.git/objects/e6/9de29bb2d1d6434b8b29ae775ad8c2e48c5391",
@@ -54,9 +61,21 @@ const PRECACHE_URLS = [
   "./.nojekyll",
   "./assets/bg/corridor.jpg",
   "./assets/bg/entrance.jpg",
+  "./assets/bg/iwao_room_day.jpg",
+  "./assets/bg/iwao_room_evening.jpg",
+  "./assets/bg/summer_corridor.jpg",
+  "./assets/cg/iwao_drink.mp4",
+  "./assets/cg/iwao_drink_poster.jpg",
+  "./assets/chara/iwao_angry.png",
+  "./assets/chara/iwao_blushing.png",
+  "./assets/chara/iwao_neutral.png",
+  "./assets/chara/iwao_smile.png",
+  "./assets/chara/iwao_surprised.png",
   "./assets/chara/taketo_blushing.png",
   "./assets/chara/taketo_neutral.png",
+  "./assets/index-CRAkpuCG.css",
   "./assets/index-CbOFw0iD.js",
+  "./assets/index-DR6D4c-I.js",
   "./assets/index-DTRnf3Ud.css",
   "./assets/index-Q1y6ASQI.css",
   "./assets/index-vhRJsVwZ.js",
