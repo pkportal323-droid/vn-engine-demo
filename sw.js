@@ -1,6 +1,6 @@
 /* vn-engine Service Worker: cache-first app shell & asset caching */
 const CACHE_PREFIX = 'vn-engine-cache-';
-const CACHE_VERSION = 'v1-2e7a535804';
+const CACHE_VERSION = 'v1-02398c376f';
 const CACHE_NAME = `${CACHE_PREFIX}${CACHE_VERSION}`;
 
 const PRECACHE_URLS = [
@@ -34,6 +34,8 @@ const PRECACHE_URLS = [
   "./.git/objects/06/eaf6ff56c8b8ecd46d0d8a2ebf56196ddbd2a2",
   "./.git/objects/08/fe7a4af3d2c06459ed082fddd2f34abeaa3a91",
   "./.git/objects/0b/21902d03c4ca769fa440455d7c1752bb6792de",
+  "./.git/objects/0b/b904d73da13cbe53827016e74499b4daf7c932",
+  "./.git/objects/12/7149dc0f29a62b33a145d34cbde9fae2853287",
   "./.git/objects/15/fbf43accbe6f645d012ccbcc8cc2004ba081bf",
   "./.git/objects/16/09e2bf3d7778c1c32a8c0d07612b9ac9d5d58c",
   "./.git/objects/17/4f5c31dce67bb59275fa27e28a5933f2c3ef13",
@@ -53,6 +55,7 @@ const PRECACHE_URLS = [
   "./.git/objects/45/fed1700bb86706f1c6e021cf6396bd7182418b",
   "./.git/objects/4b/6441dfdd020b8f648c3e0357a7dbec68a07f03",
   "./.git/objects/52/324bfb720cfdb86982424fb2bfa155970fa8e1",
+  "./.git/objects/54/e08b7dc5f4d5d2c5142a333264bf34e977462b",
   "./.git/objects/56/301a3bc00806996758933a4f2cb507a820de04",
   "./.git/objects/56/7112ee41d0b0d4b4b9c5253eb9473174464e5d",
   "./.git/objects/5b/8e067dd043394a7288575e139d640c992a4576",
@@ -69,8 +72,10 @@ const PRECACHE_URLS = [
   "./.git/objects/78/f387c04d237da30501a1ca5281e634f597d700",
   "./.git/objects/79/c0a53179b5389a21a640ddae9bd36f4e1b4c23",
   "./.git/objects/79/e68b7514a2252ab6ce6100a8d958732dee4f65",
+  "./.git/objects/7b/7b35b953a6c4e7d84b69478255d09565e56421",
   "./.git/objects/7d/86feea3209e89723af5da26ed3efd1cf767544",
   "./.git/objects/7e/838c41d4b01b95c0051305bef27d5ad3897c51",
+  "./.git/objects/7e/9e258eadadc559e373dc16a43df1b4f3ac91d5",
   "./.git/objects/7f/1f5b99aa4811d384891752db9f0543c777c10a",
   "./.git/objects/81/33e059ecc3030be3a3fdc56c5787071d111ff8",
   "./.git/objects/8b/f009ac0ca71a4f43f934283ef0fc89eae8adad",
@@ -91,12 +96,14 @@ const PRECACHE_URLS = [
   "./.git/objects/ce/fee942e58d0bc1ee1ce1fef655a34e7c10d4b2",
   "./.git/objects/d1/30c45180807e1d79e4aead2cdd523c8b5bef66",
   "./.git/objects/d1/942dec3b27e47e31a178ff6334ee0687f495c9",
+  "./.git/objects/d3/1fda9f55d95ae22b487a4ea1d4b57b767ef3a2",
   "./.git/objects/d3/cbd32fe940f6c4a3033e5120d27b55a38bc6f4",
   "./.git/objects/d4/6e54e223d201299ed90fb5cef8e4183682ff6a",
   "./.git/objects/da/89acd014312901ad30964fc6901dff3a4f664f",
   "./.git/objects/db/7ed985034cff732c4410b425dc5acbc0c34ffc",
   "./.git/objects/e6/9de29bb2d1d6434b8b29ae775ad8c2e48c5391",
   "./.git/objects/ed/b136d072f29ddf6cfa296bd10633c1cee4d1de",
+  "./.git/objects/ef/6afa51748fd1808ca84c03aa897e50fd54f70e",
   "./.git/objects/f0/aa96bc62e541e4044f54f1b9baddfb50be290e",
   "./.git/objects/f8/3146b0dca61c21f2bf944de3d4054679221d46",
   "./.git/refs/heads/main",
@@ -126,8 +133,10 @@ const PRECACHE_URLS = [
   "./assets/index-CRAkpuCG.css",
   "./assets/index-CbOFw0iD.js",
   "./assets/index-DR6D4c-I.js",
+  "./assets/index-DSsTZuDB.css",
   "./assets/index-DTRnf3Ud.css",
   "./assets/index-Dy-vGo6j.js",
+  "./assets/index-JrlMWZU4.js",
   "./assets/index-Q1y6ASQI.css",
   "./assets/index-QphNnfGb.css",
   "./assets/index-jZ4r4yZp.css",
