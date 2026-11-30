@@ -1,6 +1,6 @@
 /* vn-engine Service Worker: cache-first app shell & asset caching */
 const CACHE_PREFIX = 'vn-engine-cache-';
-const CACHE_VERSION = 'v1-02398c376f';
+const CACHE_VERSION = 'v1-d97a5b79a0';
 const CACHE_NAME = `${CACHE_PREFIX}${CACHE_VERSION}`;
 
 const PRECACHE_URLS = [
@@ -54,7 +54,9 @@ const PRECACHE_URLS = [
   "./.git/objects/45/4ad4b49a335e355770527baa728af9f6827e42",
   "./.git/objects/45/fed1700bb86706f1c6e021cf6396bd7182418b",
   "./.git/objects/4b/6441dfdd020b8f648c3e0357a7dbec68a07f03",
+  "./.git/objects/4e/ecbcad05c3f161b2d6779f4e638e863a6d91a0",
   "./.git/objects/52/324bfb720cfdb86982424fb2bfa155970fa8e1",
+  "./.git/objects/52/d9d8992f4f4dd75568e6bbacbb6a498036792f",
   "./.git/objects/54/e08b7dc5f4d5d2c5142a333264bf34e977462b",
   "./.git/objects/56/301a3bc00806996758933a4f2cb507a820de04",
   "./.git/objects/56/7112ee41d0b0d4b4b9c5253eb9473174464e5d",
@@ -72,6 +74,7 @@ const PRECACHE_URLS = [
   "./.git/objects/78/f387c04d237da30501a1ca5281e634f597d700",
   "./.git/objects/79/c0a53179b5389a21a640ddae9bd36f4e1b4c23",
   "./.git/objects/79/e68b7514a2252ab6ce6100a8d958732dee4f65",
+  "./.git/objects/7b/0b0919b7fee8f03dae81429da6c1cb12ca3354",
   "./.git/objects/7b/7b35b953a6c4e7d84b69478255d09565e56421",
   "./.git/objects/7d/86feea3209e89723af5da26ed3efd1cf767544",
   "./.git/objects/7e/838c41d4b01b95c0051305bef27d5ad3897c51",
@@ -81,12 +84,15 @@ const PRECACHE_URLS = [
   "./.git/objects/8b/f009ac0ca71a4f43f934283ef0fc89eae8adad",
   "./.git/objects/8d/e920dfafbea6005295dbe2574a965829c60f3b",
   "./.git/objects/92/9f7235006f5fbda8a44311da14cc663775fee3",
+  "./.git/objects/93/a1abd69507b05c617520cef605465bdfb35985",
+  "./.git/objects/98/1e492683b698b177785db4151a7a8ed7f20eeb",
   "./.git/objects/98/7a418f244f746b7c23a1e740082a72bf5f7284",
   "./.git/objects/9a/dd7b7e8cef2b13a8ad515c8847847dd8e3b22a",
   "./.git/objects/9d/b2a404046b0f30ee69c523cb958f2aff507de4",
   "./.git/objects/9f/486a452fa4789a06827bd25aede7aa0877f132",
   "./.git/objects/9f/dc4ed07aebf44d3ad66c679c6a74cd51f3707e",
   "./.git/objects/a2/e20c80c5d6942bbe57ecd5432efc6d4692cc89",
+  "./.git/objects/a3/a32592a4d2abff9dc3c64407fc1c8d4f1a8637",
   "./.git/objects/a6/01ee638d34415a6c3bd048fad8202287e4c1c4",
   "./.git/objects/b3/c855771434605c6cfbd9a482202d2777dbebc2",
   "./.git/objects/b4/452686e9158cc5d4c1c70c27ae774130faf632",
@@ -99,6 +105,7 @@ const PRECACHE_URLS = [
   "./.git/objects/d3/1fda9f55d95ae22b487a4ea1d4b57b767ef3a2",
   "./.git/objects/d3/cbd32fe940f6c4a3033e5120d27b55a38bc6f4",
   "./.git/objects/d4/6e54e223d201299ed90fb5cef8e4183682ff6a",
+  "./.git/objects/d8/8bc2064ff8da7fb175ca237650637f2f006061",
   "./.git/objects/da/89acd014312901ad30964fc6901dff3a4f664f",
   "./.git/objects/db/7ed985034cff732c4410b425dc5acbc0c34ffc",
   "./.git/objects/e6/9de29bb2d1d6434b8b29ae775ad8c2e48c5391",
@@ -130,8 +137,10 @@ const PRECACHE_URLS = [
   "./assets/chara/taketo_neutral.png",
   "./assets/index-2KXSzpYG.js",
   "./assets/index-BZ5IUI9W.js",
+  "./assets/index-BoyNBAMD.css",
   "./assets/index-CRAkpuCG.css",
   "./assets/index-CbOFw0iD.js",
+  "./assets/index-CvaDXkND.js",
   "./assets/index-DR6D4c-I.js",
   "./assets/index-DSsTZuDB.css",
   "./assets/index-DTRnf3Ud.css",
