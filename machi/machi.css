@@ -329,3 +329,63 @@ nav i{position:absolute;top:9px;left:calc(50% + 10px);border-radius:20px;width:1
  .app header .day{font-size:11px;padding-inline:6px;gap:3px}
  .app header .muted{padding-inline:8px}
 }
+
+/* Long-form reading: one page at a time or the complete current turn. */
+.reading{display:flex;flex-direction:column;justify-content:center;align-items:stretch;gap:0;padding:15px 20px 37px;max-height:67%;overflow-y:auto}
+.reading .dialogTop{margin-bottom:10px;min-height:39px}
+.reading .readLine{display:block;text-align:left;font-weight:500;line-height:1.7;min-height:55px;flex:none}
+.reading .readLine:after{position:absolute;inset:0;content:""}
+.reading .readLine:active{transform:none}
+.reading .arrowDown{right:18px;bottom:12px;font:600 12px Arial,sans-serif;gap:9px}
+.readAll{height:41px;padding:0 10px;gap:6px;font-size:12px;color:#fff;border:1px solid #ffffff44;background:#ffffff14;border-radius:22px;position:relative;z-index:2;flex-shrink:0}
+.actionPanel .readAll{font-size:12px;padding:0 7px;margin-left:auto}
+.actionPanel .readAll+.model{max-width:48%}
+.dialogTop:has(.readAll) strong{white-space:nowrap}
+.book .sheetBody{background:#fcfaf7;padding:0 clamp(18px,6%,30px)}
+.book>header{border-bottom:1px solid var(--line);padding-top:27px;padding-bottom:13px}
+.longRead{font:500 17px/2 var(--serif);color:#1a2537;letter-spacing:.014em;padding:19px 0;overflow-wrap:anywhere}
+.longRead small{font:650 12px/1.7 var(--font);letter-spacing:.03em}
+.longRead p{margin:17px 0}
+.longRead .quoted{padding:3px 0 3px 14px;border-left:3px solid #f2b9c7}
+.longRead b{display:block;color:#b51f4c;font:700 13px/1.6 var(--font);margin-bottom:5px}
+.readEnd{padding:13px 0 var(--bottom);position:sticky;bottom:0;background:linear-gradient(transparent,#fcfaf7 13%)}
+@media(max-width:355px){
+ .dialogTop:has(.readAll){gap:5px}.actionPanel .readAll svg{display:none}
+ .actionPanel .readAll+.model{gap:4px;padding:0 7px}
+ .reading{padding-inline:15px}.reading .dialogTop{min-height:34px}
+}
+/* Explicit development session. No buttons are rendered in the regular build. */
+.devBadge,.devDay,.devLocation b{border-radius:24px;background:#ffc265;color:#281a0f;font:800 12px/1.25 Arial,sans-serif;letter-spacing:.08em}
+.devBadge,.devDay{min-height:38px;padding-inline:15px}
+.title .devBadge{position:absolute;top:calc(var(--top) + 6px);left:17px;z-index:2}
+.devLocation{padding-left:6px;border-color:#ffce87a6}
+.devLocation b{padding:6px 8px;line-height:1}
+.lab header i{background:#ffeccf;color:#905418}
+.lab header{background:#121f35;color:white}
+.lab:before{background:#ffffff36}
+.lab header .muted{background:#ffffff14;border-color:#ffffff14}
+.lab header .muted svg{color:white}
+.lab .sheetBody{padding:12px 4.5% var(--bottom)}
+.devIntro{font-size:12px;line-height:1.7;color:#53617b;margin:0 1px 12px}
+.devNav{display:grid;grid-template-columns:.78fr .78fr 1.21fr 1.2fr;background:#eef0f4;padding:4px;border-radius:14px;margin-bottom:15px;position:sticky;top:-2px;z-index:3}
+.devNav button{font-size:clamp(11px,3.2cqw,14px);font-weight:650;white-space:nowrap;min-height:42px;color:#53617b;border-radius:11px}
+.devNav .selected{background:white;box-shadow:0 2px 5px #101b3024;color:#be204b}
+.devHead,.devStats{display:flex;gap:8px;justify-content:space-between;align-items:center;min-height:39px}
+.devHead b{font-size:14px}.devHead .link{font-size:13px;min-height:39px}.devHead small{font-size:12px}
+#devDirty,#devCopyStatus{font-weight:700;color:#0a765e}
+.lab textarea,.lab pre{display:block;width:100%;min-height:140px;resize:vertical;box-shadow:inset 0 1px 4px #05183508;border:1px solid #d1d8e4;border-radius:15px;padding:12px 13px;color:#1b2941;background:#f7f8fa;white-space:pre-wrap;overflow-wrap:anywhere;-webkit-user-select:text;user-select:text;overflow:auto}
+.lab textarea{font:500 16px/1.7 var(--font);height:clamp(190px,calc(var(--vh) * .36),380px)}
+.lab textarea:focus{border-color:#bc3156;background:white}
+.lab pre,#devExport{margin:3px 0;font:500 13px/1.72 ui-monospace,SFMono-Regular,Consolas,monospace;word-break:break-word}
+.lab pre{height:clamp(200px,calc(var(--vh) * .44),520px);color:#e3eaf5;background:#13253c;border-color:#13253c}
+#devExport{height:clamp(160px,calc(var(--vh) * .3),330px)}
+.lab .sub{font-size:12px!important;margin:7px 0 16px}
+.lab select{width:100%;padding:12px 15px;font-size:14px;font-weight:650;border-radius:13px;appearance:auto;-webkit-appearance:menulist;background:#f5f6f8;border:1px solid #d9dfe9}
+.devStats{font-size:12px;font-weight:600;color:#50627d;border-bottom:1px solid #e5e9ee}
+.devAlert{font-size:12px;color:#a52a40;margin-bottom:14px}
+.devExit{display:flex;align-items:center;justify-content:center;gap:8px;margin:12px auto 0;min-height:44px;color:#556887;font-size:13px}
+@media(max-height:505px){
+ .devIntro{display:none}.devNav{margin-bottom:8px}
+ .lab header{padding-block:22px 7px}
+}
+

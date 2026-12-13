@@ -6,15 +6,19 @@ export function labelFor(id){return names[id]||id.replace(/^gemini-/,'').replace
 export function allowedModel(id){return typeof id==='string'&&/^gemini-[a-z0-9][a-z0-9_.-]{0,84}$/i.test(id)&&!/(?:imagen|image|vision|tts|robotics|audio|embedding|computer-use|live|transcribe|deep-research|translate|realtime)/i.test(id)}
 export class ApiFault extends Error{constructor(code){super(code);this.code=code}}
 const root='https://generativelanguage.googleapis.com/v1beta/models';
-async function call(path,key,payload,signal,send){
+async function call(path,key,payload,signal,send,trace=null){
  if(!key||/[\s\u0000-\u001f]/.test(key)||key.length>512)throw new ApiFault('key');
- const controller=new AbortController(),abort=()=>controller.abort(),watch=setTimeout(abort,payload?90000:18000);
+ const controller=new AbortController(),abort=()=>controller.abort(),watch=setTimeout(abort,payload?180000:18000);
  signal?.addEventListener('abort',abort,{once:true});if(signal?.aborted)abort();
  try{
   const headers={'x-goog-api-key':key};
   const opts={method:payload?'POST':'GET',headers,signal:controller.signal,redirect:'error',cache:'no-store',referrerPolicy:'no-referrer',credentials:'omit'};
   if(payload){opts.body=JSON.stringify(payload);headers['Content-Type']='application/json'}
   const res=await send(root+path,opts);
+  if(trace&&payload){
+   // Debug receives only the response body and numeric status, never headers.
+   try{const raw=await res.clone().text();trace.capture(res.status,raw.replaceAll(key,'[非表示]'))}catch{}
+  }
   if(!res.ok){
    let reason='';
    if(res.status===400){try{const j=await res.json();reason=j.error?.details?.[0]?.reason||''}catch{}}
@@ -43,10 +47,11 @@ export async function fetchModels(key,send=fetch,signal=null){
  if(!ids.size)throw new ApiFault('missing');
  return [...defaults.filter(id=>ids.has(id)),...[...ids].filter(id=>!defaults.includes(id)).sort()];
 }
-export async function generate(key,model,body,signal,send=fetch){
+export async function generate(key,model,body,signal,send=fetch,trace=null){
  if(!allowedModel(model))throw new ApiFault('missing');
- const obj=await call('/'+model+':generateContent',key,body,signal,send),candidate=obj.candidates?.[0];
+ const obj=await call('/'+model+':generateContent',key,body,signal,send,trace),candidate=obj.candidates?.[0];
  if(obj.promptFeedback?.blockReason||['SAFETY','RECITATION','BLOCKLIST','PROHIBITED_CONTENT','SPII','IMAGE_SAFETY'].includes(candidate?.finishReason))throw new ApiFault('safety');
+ if(candidate?.finishReason==='MAX_TOKENS')throw new ApiFault('length');
  if(!candidate||candidate.finishReason&&candidate.finishReason!=='STOP')throw new ApiFault('format');
  const text=candidate.content?.parts?.filter(p=>!p.thought&&p.text).map(p=>p.text).join('');
  if(!text||text.includes(key))throw new ApiFault('format');

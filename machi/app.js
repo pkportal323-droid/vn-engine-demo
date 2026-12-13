@@ -1,6 +1,6 @@
-import {byId,tags,newStory,commonIntro,morning,addLog,begin,advanceDay,bookTurn,demoTurn,makePayload,interpret,draftLike} from './story.js';
-import {defaults,labelFor,allowedModel,pacificDay,fetchModels,generate} from './gemini.js';
-import {esc,icon,btn,cta,line,title,narrative,hub,profile,promise,play} from './ui.js';
+import {byId,tags,newStory,commonIntro,morning,addLog,begin,advanceDay,bookTurn,demoTurn,makePayload,interpret,draftLike} from './story.js?v=2';
+import {defaults,labelFor,allowedModel,pacificDay,fetchModels,generate} from './gemini.js?v=2';
+import {esc,icon,btn,cta,line,title,narrative,hub,profile,promise,play} from './ui.js?v=2';
 
 const $=sel=>document.querySelector(sel);
 const stage=$('#stage'),sheets=$('#sheets'),note=$('#toast');
@@ -16,13 +16,20 @@ function toast(text){
  toastTimer=setTimeout(()=>note.classList.remove('show'),2500);
 }
 function read(k,otherwise=null){
- try{return JSON.parse(memory.get(k)||localStorage.getItem(prefix+k)||'null')??otherwise}catch{return otherwise}
+ try{return JSON.parse(memory.get(k)||(!development&&localStorage.getItem(prefix+k))||'null')??otherwise}catch{return otherwise}
 }
 function put(k,o){
  const txt=JSON.stringify(o);if(guard(txt)){toast('秘密情報を含むため保存できません。');return false}
+ if(development){memory.set(k,txt);return true}
  try{localStorage.setItem(prefix+k,txt);memory.delete(k);return true}
  catch{memory.set(k,txt);toast('端末に保存できません。タブを閉じるまで有効です。');return false}
 }
+// No import, trace, special persistence or editor in a normal launch.
+const development=new URLSearchParams(location.search).get('debug')==='1';
+const lab=development?(await import('./debug.js?v=2')).createDebug({
+ show,toast,getSettings:()=>({first:pref,selected:picks.slice(),model:v.model}),sensitiveValue:guard
+}):null;
+const devLink=()=>lab?line('dev:open','開発モード','tune','本文確認・プロンプト・設定コピー'):'';
 const initial=read('prefs',{});
 let picks=cleanIds(initial.picks);if(!picks.length)picks=defaults.slice();
 let pref=picks.includes(initial.first)?initial.first:picks[0];
@@ -57,6 +64,19 @@ function render(){
  v.online=!!apiKey&&activeMode==='gemini';
  const view=!s?title(!!getSave()):s.phase==='hub'?(v.detail?profile(s,v.detail):hub(s,v)):s.phase==='promise'?promise(s):s.phase==='play'?play(s,v):narrative(s,auto);
  stage.innerHTML=view;
+ if(lab){
+  const badge=btn('dev:open','DEV','devBadge','aria-label="開発モード"');
+  if(!s)stage.querySelector('.title').insertAdjacentHTML('beforeend',badge);
+  else if(s.phase==='play'){
+   const tag=stage.querySelector('.location');
+   tag.outerHTML=btn('dev:open','<b>DEV</b>'+tag.querySelector('span').outerHTML,'glass location devLocation','aria-label="開発モード"');
+  }else if(s.phase==='hub'&&!v.detail){
+   const anchor=stage.querySelector('.day');
+   anchor.outerHTML=btn('dev:open','DEV','day devDay','aria-label="開発モード"');
+  }else if(stage.querySelector('.chapter')){
+   stage.querySelector('.chapter').outerHTML=badge;
+  }
+ }
  if(v.writing&&$('.actionPanel'))$('.actionPanel').scrollTop=9999;
  refresh();
 }
@@ -83,7 +103,7 @@ function start(){
 }
 function restore(item){
  if(item.mode==='gemini'&&!apiKey){onlineSlot=item;keyPanel('restore');return}
- if(item.mode==='demo'&&apiKey){activeMode='demo';apiKey=''}
+ if(item.mode==='demo'&&apiKey){lab?.clear();activeMode='demo';apiKey=''}
  dismiss();s=item.s;resetView();v.model=picks.includes(item.model)?item.model:pref;
  activeMode=item.mode==='gemini'&&apiKey?'gemini':'demo';changed();
 }
@@ -119,7 +139,7 @@ function openTab(id){
  v.tab=id;v.detail=null;v.filter='all';v.localTags=s.tags.slice();render();
 }
 function menu(){
- show('menu','メニュー',line('save','セーブ・ロード','save')+line('log','履歴','log')+line('settings','設定','gear')+line('title','タイトルへ','home','ここまで自動保存されます。'),'menu');
+ show('menu','メニュー',devLink()+line('save','セーブ・ロード','save')+line('log','履歴','log')+line('settings','設定','gear')+line('title','タイトルへ','home','ここまで自動保存されます。'),'menu');
 }
 function slots(loadOnly=false){
  slotTarget=loadOnly?'load':'save';
@@ -143,13 +163,24 @@ function selectSlot(n){
   if(item)ask('上書きしますか？','このスロットの前のデータは消えます。','上書きする',run,'save');else run();
  }
 }
+function reader(){
+ if(s?.phase!=='play')return;
+ const scene=s.scene,paragraphs=[];
+ for(const p of scene.pages){
+  if(p.continued&&paragraphs.length)paragraphs.at(-1).text+=p.text;
+  else paragraphs.push({text:p.text,speaker:p.speaker});
+ }
+ const count=paragraphs.reduce((n,p)=>n+Array.from(p.text).length,0);
+ const text=paragraphs.map(p=>p.speaker?`<p class="quoted"><b>${esc(p.speaker)}</b>「${esc(p.text)}」</p>`:`<p>${esc(p.text)}</p>`).join('');
+ show('reader','今回の本文',`<article class="longRead"><small>${esc(byId[scene.id].name)}　/　${count.toLocaleString('ja-JP')}字</small>${text}</article><div class="readEnd">${cta('readEnd','選択肢へ')}</div>`,'log','tall book');
+}
 function history(){
  let prev=-1;
  const text=s.log.map(row=>{
   const title=prev===row.day?'':'<h4>'+row.day+'日目</h4>';prev=row.day;
   return title+`<p><b>${esc(row.kind)}</b>${esc(row.text)}</p>`;
  }).join('');
- show('log','履歴',`<div class="history">${text}</div>`+line('save','セーブ・ロード','save')+line('settings','設定','gear')+line('title','タイトルへ','home'),'log','tall');
+ show('log','履歴',`<div class="history">${text}</div>`+devLink()+line('save','セーブ・ロード','save')+line('settings','設定','gear')+line('title','タイトルへ','home'),'log','tall');
  const area=$('.sheetBody');area.scrollTop=Math.max(0,$('.history').offsetHeight-area.offsetHeight+50);
 }
 
@@ -183,6 +214,7 @@ function completeKey(){
  else if(apiKey&&s?.phase==='play')models();else toast(apiKey?'接続しました。生成するモデルを選べます。':'キーを使わない体験版です。');
 }
 const faults={
+ length:['途中で出力上限に達しました','物語はまだ進めていません。別のモデルを試すか、内容を短くして再送してください。'],
  key:['キーを確認してください','キーが使えないか、利用権限がありません。Google AI Studio の設定を確認してください。'],
  quota:['今のモデルは利用上限です','しばらく待つか、利用できる別のモデルを選んでください。送信済みの回数は戻らない場合があります。'],
  missing:['モデルが見つかりません','一覧を更新して、利用できるモデルを選び直してください。'],
@@ -199,7 +231,7 @@ async function connect(reload=false){
  const job=busy=new AbortController(),old=control.innerHTML;control.disabled=true;control.textContent='接続を確認しています…';err.textContent='';
  try{
   const ids=await fetchModels(key,fetch,job.signal);if(busy!==job)return;
-  if(input)input.value='';apiKey=key;activeMode='gemini';activeModels(ids);busy=null;
+  if(input)input.value='';if(apiKey&&apiKey!==key)lab?.clear();apiKey=key;activeMode='gemini';activeModels(ids);busy=null;
   if(reload){settings(settingOrigin);toast('モデル一覧を更新しました。')}else completeKey();
  }catch(e){
   if(busy!==job)return;
@@ -215,7 +247,7 @@ function models(){
 }
 function settings(origin=''){
  settingOrigin=origin;settingPicks=picks.slice();settingFirst=pref;
- show('settings','設定',`<h2>生成モデルの設定</h2><p class="sub">プレイ中に切り替えたいモデルを選びます。</p>
+ show('settings','設定',devLink()+`<h2>生成モデルの設定</h2><p class="sub">プレイ中に切り替えたいモデルを選びます。</p>
  <div class="connectBox">${line('setup',apiKey?'Gemini API　接続済み':'Gemini API　未接続','key',apiKey?'起動中だけ保持　・　変更 / 解除':'キーを登録して一覧を取得')}</div>
  <div class="keyLabel"><b>候補に表示</b><b id="count"></b></div>
  <div class="search">${icon('search',19)}<input id="search" placeholder="モデル名や ID で検索" type="search" autocomplete="off" aria-label="モデル検索"></div>
@@ -244,20 +276,20 @@ function toggleModel(id){
  drawModels()
 }
 function data(){
- show('data','データとプライバシー',`<p class="blurb">このブラウザに進行状況・自由入力を含む物語・設定・送信数を保存します。端末を共用している場合はご注意ください。ゲームのプレイヤー同士でやり取りする機能はありません。</p>
+ show('data','データとプライバシー',`<p class="blurb">${lab?'開発モードはこのタブのメモリだけで動作します。再読込すると初期状態に戻ります。':'このブラウザに進行状況・自由入力を含む物語・設定・送信数を保存します。'}端末を共用している場合はご注意ください。ゲームのプレイヤー同士でやり取りする機能はありません。</p>
  <p class="blurb">生成は個人の動作確認用です。入力したキーはブラウザのメモリだけで保持し、Google の公式 API に直接送ります。体験版は Gemini を使用しません。</p>${privacy}
- ${btn('erase','このゲームの全データを消去','outline danger')}${btn('settings','設定に戻る','cancel')}`,'mark');
+ ${btn('erase',lab?'このタブの開発データを消去':'このゲームの全データを消去','outline danger')}${btn('settings','設定に戻る','cancel')}`,'mark');
 }
 function clearData(){
- apiKey='';activeMode='demo';s=null;onlineSlot=null;resetView();memory.clear();
- try{for(const n of ['auto','slot1','slot2','slot3','counts','prefs'])localStorage.removeItem(prefix+n)}catch{}
+ apiKey='';activeMode='demo';s=null;onlineSlot=null;resetView();memory.clear();lab?.reset();
+ if(!development)try{for(const n of ['auto','slot1','slot2','slot3','counts','prefs'])localStorage.removeItem(prefix+n)}catch{}
  picks=known=defaults.slice();v.model=pref=defaults[0];dismiss();render();toast('このゲームのデータを消去しました。');
 }
 function errorPanel(code){
  const [h,detail]=faults[code]||faults.network;
  show('error',h,`<p class="blurb">${esc(detail)}</p><div class="held"><b>今回の行動</b>${esc(lastAction)}</div>
  ${['key','missing','quota','request'].includes(code)?cta(code==='key'?'key':'models',code==='key'?'キーを変更':'別のモデルを選ぶ'):code!=='safety'?cta('retry','もう一度送信'):''}
- ${btn('rewrite','内容を書き直す','outline')}${btn('close',v.writing?'入力に戻る':'選択肢に戻る','cancel')}`,'sync');
+ ${btn('rewrite','内容を書き直す','outline')}${devLink()}${btn('close',v.writing?'入力に戻る':'選択肢に戻る','cancel')}`,'sync');
 }
 async function act(action){
  if(busy||s?.phase!=='play'||s.scene.cursor!==s.scene.pages.length-1||!action?.trim())return;
@@ -267,15 +299,22 @@ async function act(action){
   bookTurn(s,lastAction,demoTurn(s,lastAction));afterTurn();return
  }
  if(!apiKey){keyPanel('switch');return}
- const job=busy=new AbortController(),model=v.model;
+ const payload=makePayload(s,lastAction,lab?.prompt);
+ if(guard(JSON.stringify(payload))){toast('本文や設定にキーを含めないでください。');return}
+ const job=busy=new AbortController(),model=v.model,trace=lab?.begin(model,payload);
  const stats=daily();stats.sent[model]=(stats.sent[model]||0)+1;put('counts',stats);
- show('pending','次の場面を描いています',`<div class="held"><b>Gemini ${esc(labelFor(model))}</b>${esc(lastAction)}</div><div class="loading"><i></i><i></i><i></i></div>${btn('close','生成を中止','cancel')}`,'pen','','');
+ show('pending','次の場面を描いています',`<div class="held"><b>Gemini ${esc(labelFor(model))}</b>${esc(lastAction)}</div><p class="sub small">長い場面は生成に時間がかかります。画面はこのままでお待ちください。</p><div class="loading"><i></i><i></i><i></i></div>${btn('close','生成を中止','cancel')}`,'pen','','');
  try{
-  const raw=await generate(apiKey,model,makePayload(s,lastAction),job.signal);
+  const raw=await generate(apiKey,model,payload,job.signal,fetch,trace);
   if(busy!==job||sc!==s?.scene)return;
   if(guard(raw))throw Error('format');
-  const turn=interpret(raw,byId[sc.id],sc.pages.at(-1));bookTurn(s,lastAction,turn);busy=null;dismiss();afterTurn();
- }catch(e){if(busy!==job)return;busy=null;errorPanel(e.code||'format')}
+  const turn=interpret(raw,byId[sc.id],sc.pages.at(-1));bookTurn(s,lastAction,turn);
+  if(trace)trace.finish(turn.pages.reduce((a,p)=>a+Array.from(p.text).length,0)+'字・'+turn.pages.length+'ページ');
+  busy=null;dismiss();afterTurn();
+ }catch(e){
+  if(busy!==job){trace?.finish('中止');return}
+  trace?.finish((faults[e.code]||faults.format)[0]);busy=null;errorPanel(e.code||'format')
+ }
 }
 function afterTurn(){v.draft='';v.writing=false;lastAction='';logPage();changed()}
 function write(text=v.draft){
@@ -292,6 +331,12 @@ function dispatch(action){
   case 'continue':{const item=getSave();if(item)restore(item);break}
   case 'title':home();break;
   case 'next':next();break;
+  case 'reader':reader();break;
+  case 'readEnd':{
+   dismiss();while(s.phase==='play'&&s.scene.cursor<s.scene.pages.length-1)stepStory();
+   changed();break
+  }
+  case 'dev':lab?.handle(value);break;
   case 'auto':auto=!auto;render();break;
   case 'double':while(s.phase==='intro'||s.phase==='morning')stepStory();changed();break;
   case 'menu':menu();break;
@@ -329,7 +374,7 @@ function dispatch(action){
   case 'setup':keyPanel('settings',settingOrigin);break;
   case 'refresh':connect(true);break;
   case 'connect':connect();break;
-  case 'offline':apiKey='';activeMode='demo';completeKey();break;
+  case 'offline':lab?.clear();apiKey='';activeMode='demo';completeKey();break;
   case 'reveal':{const input=$('#secret');input.type=input.type==='text'?'password':'text';break}
   case 'toggleModel':toggleModel(known[n]);break;
   case 'apply':{
@@ -345,11 +390,12 @@ document.addEventListener('click',e=>{
 });
 document.addEventListener('input',e=>{
  if(e.target.id==='search')drawModels();
- if(e.target.matches('textarea')){
+ if(modal==='dev'){lab?.input(e);return}
+ if(e.target.matches('#stage textarea')){
   v.draft=e.target.value;$('.submit').disabled=!v.draft.trim();$('#length').textContent=v.draft.length+' / 500';
  }
 });
-document.addEventListener('change',e=>{if(e.target.id==='first'){settingFirst=e.target.value;drawModels()}});
+document.addEventListener('change',e=>{if(e.target.id==='devRecent'){lab?.input(e);return}if(e.target.id==='first'){settingFirst=e.target.value;drawModels()}});
 document.addEventListener('keydown',e=>{
  if(e.isComposing)return;
  if(e.key==='Escape'){if(modal)cancel();else if(v.writing)dispatch('choices');else if(v.detail)dispatch('back');else if(s)menu();return}
@@ -365,7 +411,7 @@ function viewport(){
 window.visualViewport?.addEventListener('resize',viewport);window.visualViewport?.addEventListener('scroll',viewport);
 window.addEventListener('resize',viewport);window.addEventListener('pageshow',viewport);
 document.addEventListener('visibilitychange',()=>{if(document.hidden){clearTimeout(clock);if($('#secret'))$('#secret').type='password'}else refresh()});
-window.addEventListener('pagehide',()=>{if($('#secret'))$('#secret').value='';apiKey='';if(busy){busy.abort();busy=null}});
-window.addEventListener('pageshow',e=>{if(e.persisted){dismiss();if(!apiKey&&activeMode==='gemini'){render();keyPanel('switch')}}});
+window.addEventListener('pagehide',()=>{if(lab){lab.reset();memory.clear();sheets.innerHTML=''}if($('#secret'))$('#secret').value='';apiKey='';if(busy){busy.abort();busy=null}});
+window.addEventListener('pageshow',e=>{if(e.persisted){if(lab){location.reload();return}dismiss();if(!apiKey&&activeMode==='gemini'){render();keyPanel('switch')}}});
 viewport();render();
 

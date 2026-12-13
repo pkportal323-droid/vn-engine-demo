@@ -67,3 +67,56 @@ test('生成失敗で利用中の場面・履歴が変わらない',()=>{
   assert.equal(JSON.stringify(s),before)
  }
 });
+
+test('Flash-Lite の話者省略は対面中の一人だけ。選択肢の改行と全角区切りも解釈',()=>{
+ const parse=line=>interpret('[bg: 橋のたもと]足音が近づいた。\n'+line+'\n［choices：\n「声をかける」｜\n「手を振る」\n］',byId.go);
+ const t=parse('[main] [neutral]: "来たか。"');
+ assert.deepEqual(t.actions,['声をかける','手を振る']);
+ assert.equal(t.pages[1].speaker,'剛志');assert.equal(t.pages[1].text,'来たか。');
+ assert.equal(parse('[剛志][smile]：「よかった」').pages[1].emotion,'smile');
+ for(const bad of ['[大輔][main][neutral]: "来たか"','[main][unknown]: "あ"','[jump: other]','[not_main][smile]: "あ"'])assert.throws(()=>parse(bad));
+});
+
+test('長い段落を削らず、画面ごとに分ける。分割前の本文に復元できる',()=>{
+ const body='少し前を歩いていた剛志が、川沿いのベンチのそばでふと振り返った。🌇'.repeat(96);
+ const t=interpret(raw(body),byId.go);
+ assert.ok(t.pages.length>14);assert.ok(Array.from(body).length>2000);
+ assert.equal(t.pages.map(p=>p.text).join(''),body);
+ assert.ok(t.pages.every(p=>Array.from(p.text).length<=83&&p.speaker==='剛志'));
+ assert.equal(t.pages[0].continued,false);assert.equal(t.pages.at(-1).more,false);
+ assert.equal(t.pages[1].continued,true);assert.equal(t.pages[1].more,true);
+});
+
+test('既定は本文2000文字以上。編集後も人物専用文法と末尾の固定文を維持',()=>{
+ const s=opener(),p=makePayload(s,'誘う');
+ assert.ok(p.systemInstruction.parts[0].text.includes('2000文字以上'));
+ assert.ok(p.generationConfig.maxOutputTokens>=8192);
+ const q=makePayload(s,'誘う','静かな筆致。');
+ assert.ok(q.systemInstruction.parts[0].text.startsWith('静かな筆致。'));
+ assert.ok(q.systemInstruction.parts[0].text.includes('steel'));
+ assert.equal(q.contents.at(-1).parts[0].text,postMessage);
+ assert.deepEqual(cast.map(c=>c.place),['川沿い','遊歩道','公園','玄関','古書店','喫茶店']);
+ assert.ok(cast.every(c=>!Object.hasOwn(c,'town')));
+});
+
+test('設定コピーは許可項目のみ。受信本文で認証情報や非表示パートを隠す',async()=>{
+ const {exportSettings,safeBody}=await import('../debug.js');
+ const model='gemini-flash-lite-latest';
+ const s=JSON.parse(exportSettings({first:model,selected:[model],model,apiKey:'dummy',history:'ひみつ',body:'送信文'},'叙景を丁寧に。'));
+ assert.deepEqual(Object.keys(s).sort(),['schema','systemPrompt','finalUserMessage','generationConfig','models'].sort());
+ assert.deepEqual(s.models,{default:model,active:model,visible:[model]});assert.equal(s.finalUserMessage,postMessage);
+ assert.doesNotMatch(JSON.stringify(s),/dummy|ひみつ|送信文/);
+ const clean=safeBody(JSON.stringify({headers:{authorization:'dummy'},apiKey:'dummy',parts:[{text:'表示部分'},{thought:true,text:'ひみつ'}]}));
+ assert.match(clean,/表示部分/);assert.doesNotMatch(clean,/dummy|ひみつ/);
+});
+
+test('生成エラーの本文はキーを伏せて開発画面に渡す。出力切れも自動再送しない',async()=>{
+ let calls=0,receipt;
+ const send=async()=>{calls++;return new Response(JSON.stringify({error:{message:'localdummy は上限に達しました'}}),{status:429})};
+ const trace={capture(status,body){receipt={status,body}}};
+ const run=fn=>generate('localdummy','gemini-flash-lite-latest',{},null,fn,trace);
+ await assert.rejects(()=>run(send),e=>e.code==='quota');assert.equal(calls,1);
+ assert.equal(receipt.status,429);assert.match(receipt.body,/上限/);assert.doesNotMatch(receipt.body,/localdummy/);
+ await assert.rejects(()=>run(async()=>{calls++;return new Response(JSON.stringify({candidates:[{finishReason:'MAX_TOKENS'}]}))}),e=>e.code==='length');
+ assert.equal(calls,2);
+});
