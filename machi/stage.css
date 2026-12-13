@@ -1,0 +1,105 @@
+/* A fixed reading surface shared by narrative, choices and streaming text. */
+.role,.badges .role{padding:2px 9px;background:#fce9ef;color:#ad2548;font-size:12px;line-height:1.6;display:inline-flex;align-items:center;border-radius:20px;white-space:nowrap}
+.profile footer small:empty{display:none}.app header:has(.hubMenu) .day{margin-left:auto}.app header .hubMenu{margin-left:3px}
+.narrative{min-height:0;height:min(211px,max(156px,25%));padding:22px 20px 36px}
+.narrative p{font-size:clamp(14.5px,4.02cqw,17px);line-height:1.75}
+.booked{background:linear-gradient(#06132765,#081834df);gap:29px}
+.bridgeLine{width:90%;max-width:380px;min-height:142px;background:#0d1d33ed;text-align:left;padding:16px 20px 19px;border:1px solid #b2c3d274;border-radius:22px;box-shadow:0 9px 28px #00143347}
+.bridgeLine b{font-size:13px;color:#89e4cf}.bridgeLine p{margin-top:7px;line-height:1.72;font-size:15px}
+.bridgeLine p:last-child{animation:reply 1.9s ease-out both}
+@keyframes reply{0%,55%{opacity:0;transform:translateY(5px)}100%{opacity:1;transform:none}}
+.encounterView{--textH:clamp(202px,27%,229px);--storySize:clamp(14.2px,3.99cqw,16.6px);--sides:3%;background:#14243e}
+.encounterView:after{display:none}
+.encounterView .sceneArt>img{animation:none}
+.encounterView .actor{transition:transform .3s ease,left .28s ease,top .28s ease,width .28s ease}
+.sceneArt.go.pos-left>.actor{left:33%}.sceneArt.go.pos-right>.actor{left:67%}
+.sceneArt .reel{object-fit:cover;object-position:center;pointer-events:none;transition:transform .36s ease}
+.sceneArt .reel[hidden],.sceneArt img[hidden]{display:none}
+.sceneArt.go.focus-lamp>.reel{object-position:right center;transform-origin:100% 12%;transform:scale(1.45)}
+.direction,.curtain{pointer-events:none;opacity:0;background:black}
+.cue-flash{background:#fff}.cue-vignette{background:radial-gradient(ellipse,transparent 24%,#061327e6 92%)}
+.cue-letterbox{background:linear-gradient(black 10%,transparent 10% 90%,black 90%)}
+.cue-spotlight{background:radial-gradient(ellipse at 50% 32%,#ffe7ae55 0,transparent 22%,#080819 86%)}
+.cue-film_grain{background:repeating-radial-gradient(#ffffff40 0 .6px,#002a3c22 1px 1.7px);background-size:4px 3px;mix-blend-mode:overlay}
+.cue-rain_streaks{background:repeating-linear-gradient(105deg,transparent 0 12px,#b7ddff62 13px,transparent 14px 31px);background-size:150px 260px;animation:rain .49s linear infinite}
+@keyframes rain{to{background-position:-150px 260px}}
+.encounterView .sceneUI{pointer-events:none;overflow:hidden;background:linear-gradient(180deg,#020c214a 0,transparent 15% 72%,#050d1b50)}
+.encounterView .sceneUI>*{pointer-events:auto}
+.encounterView .top.encounter{justify-content:flex-start;gap:6px;left:var(--sides);right:var(--sides)}
+.encounterView .hudRight{display:flex;align-items:center;gap:6px;margin-left:auto}
+.hudRight .glass{background:#0c1b32de;border-color:#c5ddf242;backdrop-filter:blur(14px)}
+.hudRight .glass.round{min-width:40px;min-height:40px}
+.hudRight .endDay{min-height:40px;font-size:11.5px;padding-inline:12px}
+.encounterView .devBadge{min-height:32px;padding:0 9px;font-size:10px}
+.tinyModel,.inlineWait{position:relative;color:#fff;min-width:0;min-height:30px;max-width:119px;border-radius:22px;background:#071730dc;border:1px solid #ffffff4f;padding:4px 9px;gap:5px;font-size:11px;line-height:1.38}
+.tinyModel span,.inlineWait span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tinyModel svg:first-child{color:#ffd0da}
+.tinyModel::after,.inlineWait::after{position:absolute;content:"";inset:-7px 0}
+.inlineWait i{height:6px;width:6px;border-radius:50%;background:#a3f5d5;flex-shrink:0;animation:breathing .9s ease infinite alternate}
+.branchStop{position:absolute;z-index:7;bottom:calc(var(--bottom) + 85px);left:50%;transform:translateX(-50%);min-height:46px;box-shadow:0 5px 20px #0004}
+@keyframes breathing{to{opacity:.25}}
+.storyWindow{position:absolute;left:var(--sides);right:var(--sides);height:var(--textH);bottom:var(--bottom);z-index:3;cursor:pointer;color:#fff;border:1px solid #ccddf468;border-radius:18px;background:linear-gradient(155deg,#0c1a30ed,#091322f5);box-shadow:0 6px 28px #00112538,inset 0 1px #fff1;backdrop-filter:blur(12px)}
+.storyText{position:absolute;inset:21px 17px 21px;white-space:pre-wrap;overflow-wrap:anywhere;padding-bottom:3px}
+.storyText p{font-size:var(--storySize);line-height:1.7;font-weight:500;line-break:strict;letter-spacing:.007em;text-shadow:0 1px 3px #0004}
+.lineEnd{position:absolute;right:16px;bottom:6px;pointer-events:none;color:var(--tone,#a8bedc)}
+.lineEnd svg{animation:bob 1.5s ease infinite}
+.speakerTag{display:flex;align-items:center;gap:6px;position:absolute;top:-17px;left:14px;padding:4px 14px 5px;min-height:29px;font-size:13.5px;font-weight:750;color:#0b1930;background:var(--tone);line-height:1.35;border:1px solid #ffffff91;border-radius:11px;box-shadow:0 3px 8px #0002}
+.speakerTag small{font-size:11px;color:#12223cd4}
+.tone-me{--tone:#8fdcff}.tone-go{--tone:#ffbb83}.tone-dai{--tone:#8ce2b6}.tone-haru{--tone:#ffdd79}.tone-shu{--tone:#fca5dc}.tone-yu{--tone:#c8adff}.tone-sei{--tone:#ff999c}
+.tone-narrator{--tone:#c4d8f2}
+.kind-narration{color:#d4e3f7;background:linear-gradient(155deg,#13243ce8,#0a1529f5)}
+.kind-thought{color:#b7d8ff}.kind-whisper{color:#e0edf8}.kind-whisper p{font-size:calc(var(--storySize) - 1px)}
+.kind-side{color:#dcecff}
+.kind-main .storyText,.kind-side .storyText{color:color-mix(in srgb,var(--tone) 36%,white)}
+.history .entry:not(.tone-narrator) b{color:color-mix(in srgb,var(--tone) 42%,#17243c)}
+.fullPage .sceneUI{background:#060a12}
+.fullText{box-shadow:none;border:0;backdrop-filter:none;background:none;top:15%;bottom:auto;height:49%;display:flex;align-items:center;text-align:center;font-family:var(--serif)}
+.fullText .storyText{position:static;max-height:100%;width:100%}
+.fullText .storyText p{font-size:17px;line-height:2.05}
+.fullPage .pickDock{bottom:var(--bottom)}
+.typing{display:block;width:5px;height:5px;background:#d5e7ff;border-radius:50%;margin:0 3px 5px;box-shadow:-9px 0 #d5e7ff,-18px 0 #d5e7ff;animation:breathing .85s ease infinite alternate}
+.pickDock{position:absolute;left:5.2%;right:5.2%;bottom:calc(var(--textH) + var(--bottom) + 33px);max-height:calc(100% - var(--textH) - var(--bottom) - var(--top) - 84px);z-index:3;padding:2px 2px 5px;scrollbar-width:thin}
+.pickDock .choices{gap:9px}
+.pickDock .choice{border:1px solid #dde9f671;background:#101d31eb;color:#f6f9ff;box-shadow:0 3px 9px #08152840,inset 0 1px #fff1;backdrop-filter:blur(12px);border-radius:16px;min-height:50px;gap:11px;font-size:14px;padding:9px 14px}
+.pickDock .choice span{overflow-wrap:anywhere}
+.pickDock .choice i{background:#ffebef;color:#b01744;font-size:12px;width:23px;height:23px;flex-shrink:0}
+.pickDock .choice svg:last-child{color:#ffccd3}
+.pickDock .ownText{justify-content:center;background:#f9fafff5;color:#192840;border-color:#fff;min-height:46px}
+.pickDock .ownText svg:first-child{margin:0;color:#ab1540}
+.pickDock.writing{border-radius:20px;background:#0a182eed;color:white;padding:12px 13px 0;border:1px solid #f1f6ff66}
+.compose textarea{line-height:1.55;height:4.65em}
+.sceneUI .restoreUI,.noUI .sceneUI>*{display:none}
+.noUI .sceneUI{background:transparent}
+.noUI .sceneUI .restoreUI{display:block;position:absolute;inset:0;width:100%;height:100%;background:transparent;touch-action:manipulation}
+.history .marked{background:#fcecf1;border-radius:14px;padding:2px 12px 8px;margin:10px 0}
+.history .entry.marked p{padding-block:9px 2px;border:0}
+.history .entry.marked .editPast{min-height:39px;font-size:13px;color:#a71241;justify-content:flex-start}
+.fork label{display:block;font-weight:750;font-size:14px;margin-top:14px}
+.fork textarea,.fork select{width:100%;border:1px solid #cad4e1;border-radius:15px;background:#f5f7fa;padding:14px;display:block;line-height:1.6;resize:vertical;margin:9px 0 20px}
+.fork select{appearance:auto}
+.lab #devPrompt{height:clamp(162px,27vh,225px);min-height:130px}
+.lab #devTail{min-height:74px;height:78px;margin:3px 0 16px}
+@media(max-height:720px){
+ .encounterView{--textH:206px}
+ .pickDock .choice{min-height:44px;padding-block:7px;font-size:13.5px}
+ .pickDock .choices{gap:7px}
+ .storyText{inset:19px 15px 19px}
+}
+@media(max-width:354px){
+ .encounterView .hudRight{gap:4px}.hudRight .endDay{font-size:10px;padding-inline:9px}
+ .hudRight .glass.round{min-width:36px;min-height:36px}.tinyModel,.inlineWait{padding-inline:7px}
+ .storyText{inset:18px 13px 19px}
+ .encounterView .devBadge{padding-inline:6px}
+}
+@media(max-height:550px){
+ .encounterView{--textH:clamp(120px,37%,192px)}
+ .pickDock.writing{bottom:var(--bottom);max-height:calc(100% - var(--top) - var(--bottom) - 60px)}
+ .encounterView:has(.writing) .storyWindow{display:none}
+ .pickDock .choice{min-height:40px;font-size:13px}
+ .storyText p{line-height:1.57;font-size:14px}
+}
+@media(max-height:390px){
+ .pickDock:not(.writing){bottom:var(--bottom);max-height:calc(100% - var(--top) - var(--bottom) - 53px);left:51%;right:2%}
+ .storyWindow:has(+.pickDock:not(.writing)){width:46%;height:65%}
+}
+@media(prefers-reduced-motion:reduce){.encounterView *,.bridgeLine p,.booked{animation:none!important;transition:none!important}}

@@ -1,6 +1,8 @@
-import {byId,tags,newStory,commonIntro,morning,addLog,begin,advanceDay,bookTurn,demoTurn,makePayload,interpret,draftLike} from './story.js?v=2';
-import {defaults,labelFor,allowedModel,pacificDay,fetchModels,generate} from './gemini.js?v=2';
-import {esc,icon,btn,cta,line,title,narrative,hub,profile,promise,play} from './ui.js?v=2';
+import {defaultActions} from './scene.js?v=3';
+import {paint,leave,prepare,resumeMovie} from './stage.js?v=3';
+import {byId,tags,newStory,commonIntro,morning,addLog,begin,advanceDay,bookTurn,demoTurn,makePayload,SceneReader,draftLike,rewind,syncTurn,upgradeLog,cast} from './story.js?v=3';
+import {defaults,labelFor,allowedModel,pacificDay,fetchModels,generate} from './gemini.js?v=3';
+import {esc,icon,btn,cta,line,title,narrative,hub,profile,promise,play} from './ui.js?v=3';
 
 const $=sel=>document.querySelector(sel);
 const stage=$('#stage'),sheets=$('#sheets'),note=$('#toast');
@@ -26,7 +28,7 @@ function put(k,o){
 }
 // No import, trace, special persistence or editor in a normal launch.
 const development=new URLSearchParams(location.search).get('debug')==='1';
-const lab=development?(await import('./debug.js?v=2')).createDebug({
+const lab=development?(await import('./debug.js?v=3')).createDebug({
  show,toast,getSettings:()=>({first:pref,selected:picks.slice(),model:v.model}),sensitiveValue:guard
 }):null;
 const devLink=()=>lab?line('dev:open','開発モード','tune','本文確認・プロンプト・設定コピー'):'';
@@ -52,32 +54,31 @@ function getSave(k='auto'){
 function save(){if(s)put('auto',snapshot())}
 function resetView(){
  auto=false;v.tab='match';v.detail=null;v.filter='all';v.localTags=s?.tags.slice()||[];
- v.draft='';v.writing=false;tabScroll=0;lastAction='';
+ v.hidden=false;v.pending=false;v.draft='';v.writing=false;tabScroll=0;lastAction='';
 }
 function refresh(){
  clearTimeout(clock);
  if(busy||modal)return;
- if(s?.phase==='promise')clock=setTimeout(arrive,2350);
+ if(s?.phase==='promise')clock=setTimeout(arrive,3550);
  if(auto&&['intro','morning'].includes(s?.phase))clock=setTimeout(next,3700);
 }
 function render(){
- v.online=!!apiKey&&activeMode==='gemini';
+ v.dev=!!lab;v.online=!!apiKey&&activeMode==='gemini';
  const view=!s?title(!!getSave()):s.phase==='hub'?(v.detail?profile(s,v.detail):hub(s,v)):s.phase==='promise'?promise(s):s.phase==='play'?play(s,v):narrative(s,auto);
- stage.innerHTML=view;
+ if(s?.phase==='play'){paint(stage,s,v,view);refresh();return}
+ leave();stage.innerHTML=view;
+ if(v.pending)stage.insertAdjacentHTML('beforeend',btn('stop','生成を中止','inlineWait branchStop'));
  if(lab){
   const badge=btn('dev:open','DEV','devBadge','aria-label="開発モード"');
   if(!s)stage.querySelector('.title').insertAdjacentHTML('beforeend',badge);
-  else if(s.phase==='play'){
-   const tag=stage.querySelector('.location');
-   tag.outerHTML=btn('dev:open','<b>DEV</b>'+tag.querySelector('span').outerHTML,'glass location devLocation','aria-label="開発モード"');
-  }else if(s.phase==='hub'&&!v.detail){
+  else if(s.phase==='hub'&&!v.detail){
    const anchor=stage.querySelector('.day');
    anchor.outerHTML=btn('dev:open','DEV','day devDay','aria-label="開発モード"');
   }else if(stage.querySelector('.chapter')){
    stage.querySelector('.chapter').outerHTML=badge;
   }
  }
- if(v.writing&&$('.actionPanel'))$('.actionPanel').scrollTop=9999;
+ if(v.writing&&$('.pickDock'))$('.pickDock').scrollTop=9999;
  refresh();
 }
 function changed(){save();render()}
@@ -104,14 +105,14 @@ function start(){
 function restore(item){
  if(item.mode==='gemini'&&!apiKey){onlineSlot=item;keyPanel('restore');return}
  if(item.mode==='demo'&&apiKey){lab?.clear();activeMode='demo';apiKey=''}
- dismiss();s=item.s;resetView();v.model=picks.includes(item.model)?item.model:pref;
+ dismiss();s=item.s;upgradeLog(s);resetView();v.model=picks.includes(item.model)?item.model:pref;
  activeMode=item.mode==='gemini'&&apiKey?'gemini':'demo';changed();
 }
 function home(){
  dismiss();save();s=null;resetView();render();
 }
 function logPage(){
- if(s.phase==='play'){const p=s.scene.pages[s.scene.cursor];addLog(s,p.speaker||'情景',p.text)}
+ if(s.phase==='play'){const p=s.scene.pages[s.scene.cursor];addLog(s,p.speaker||'地の文',p.text)}
  else if(s.phase==='morning'||s.phase==='intro')addLog(s,s.phase==='intro'?'序章':'朝',(s.phase==='intro'?commonIntro:morning(s))[s.step]);
 }
 function stepStory(){
@@ -124,7 +125,7 @@ function stepStory(){
  }else return;
  logPage();
 }
-function next(){stepStory();changed()}
+function next(){if(v.hidden){dispatch('restoreUI');return}if(flow&&(!flow.accepted||s.scene.cursor===s.scene.pages.length-1)){flow.advance=flow.accepted;return}stepStory();changed()}
 function arrive(){
  if(!s||s.phase!=='promise')return;
  s.phase='play';logPage();changed();
@@ -147,7 +148,7 @@ function slots(loadOnly=false){
  for(const n of [1,2,3]){
   const item=getSave('slot'+n),c=byId[item?.s?.scene?.id];
   const dt=item?new Date(item.when).toLocaleString('ja-JP',{month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'}):'';
-  body+=btn('slot:'+n,`<b>0${n}</b><span>${item?item.s.day+'日目　'+(c?c.name+'と待ち合わせ':item.s.phase==='intro'?'序章':'朝'):'空きスロット'}<small>${dt}</small></span>`+icon('next',16),'line',!item&&loadOnly?'disabled':'');
+  body+=btn('slot:'+n,`<b>0${n}</b><span>${item?item.s.day+'日目　'+(c?c.name+'と会う':item.s.phase==='intro'?'序章':'朝'):'空きスロット'}<small>${dt}</small></span>`+icon('next',16),'line',!item&&loadOnly?'disabled':'');
  }
  if(loadOnly&&s)body+=btn('save','セーブへ戻る','cancel');
  show('slots',loadOnly?'ロード':'セーブ',body,'save');
@@ -163,24 +164,16 @@ function selectSlot(n){
   if(item)ask('上書きしますか？','このスロットの前のデータは消えます。','上書きする',run,'save');else run();
  }
 }
-function reader(){
- if(s?.phase!=='play')return;
- const scene=s.scene,paragraphs=[];
- for(const p of scene.pages){
-  if(p.continued&&paragraphs.length)paragraphs.at(-1).text+=p.text;
-  else paragraphs.push({text:p.text,speaker:p.speaker});
- }
- const count=paragraphs.reduce((n,p)=>n+Array.from(p.text).length,0);
- const text=paragraphs.map(p=>p.speaker?`<p class="quoted"><b>${esc(p.speaker)}</b>「${esc(p.text)}」</p>`:`<p>${esc(p.text)}</p>`).join('');
- show('reader','今回の本文',`<article class="longRead"><small>${esc(byId[scene.id].name)}　/　${count.toLocaleString('ja-JP')}字</small>${text}</article><div class="readEnd">${cta('readEnd','選択肢へ')}</div>`,'log','tall book');
-}
 function history(){
  let prev=-1;
- const text=s.log.map(row=>{
+ const text=s.log.map((row,i)=>{
   const title=prev===row.day?'':'<h4>'+row.day+'日目</h4>';prev=row.day;
-  return title+`<p><b>${esc(row.kind)}</b>${esc(row.text)}</p>`;
+  const control=row.replay&&!flow?btn('editPast:'+i,icon('pen',15)+'編集してやり直す','editPast'):'';
+  const actor=row.kind==='あなた'||row.kind==='主人公'?'me':cast.find(c=>c.name===row.kind)?.id||'narrator';
+  return title+`<div class="entry tone-${actor} ${row.replay?'marked':''}"><p><b>${esc(row.kind)}</b>${esc(row.text)}</p>${control}</div>`;
  }).join('');
- show('log','履歴',`<div class="history">${text}</div>`+devLink()+line('save','セーブ・ロード','save')+line('settings','設定','gear')+line('title','タイトルへ','home'),'log','tall');
+ const tools=flow?'':devLink()+line('save','セーブ・ロード','save')+line('settings','設定','gear')+line('title','タイトルへ','home');
+ show('log','履歴',`<div class="history">${text}</div>`+tools,'log','tall');
  const area=$('.sheetBody');area.scrollTop=Math.max(0,$('.history').offsetHeight-area.offsetHeight+50);
 }
 
@@ -291,39 +284,90 @@ function errorPanel(code){
  ${['key','missing','quota','request'].includes(code)?cta(code==='key'?'key':'models',code==='key'?'キーを変更':'別のモデルを選ぶ'):code!=='safety'?cta('retry','もう一度送信'):''}
  ${btn('rewrite','内容を書き直す','outline')}${devLink()}${btn('close',v.writing?'入力に戻る':'選択肢に戻る','cancel')}`,'sync');
 }
-async function act(action){
- if(busy||s?.phase!=='play'||s.scene.cursor!==s.scene.pages.length-1||!action?.trim())return;
+let flow=null;
+function leaveInput(){
+ v.draft='';v.writing=false;lastAction='';
+}
+function editPast(i,edited){
+ if(flow)return;
+ const row=s.log[i];if(!row)return;
+ const note='この行動以降の展開を置き換えます。新しい本文が届くまでは元の進行を残します。手動セーブは変わりません。';
+ const options=picks.map(id=>`<option value="${esc(id)}" ${id===v.model?'selected':''}>${esc(labelFor(id))}</option>`).join('');
+ const selector=activeMode==='gemini'?`<label>生成モデル<select id="forkModel">${options}</select></label>`:'<p class="sub">体験版の固定シナリオでやり直します。</p>';
+ const html=`<p class="sub">${esc(note)}</p><label>${row.day}日目の行動<textarea aria-label="過去の行動を編集" id="forkText" maxlength="500" rows="4">${esc(edited??row.text)}</textarea></label>${selector}${cta('regenerate:'+i,activeMode==='gemini'?'ここから再生成':'ここからやり直す','sync')}${btn('log','履歴に戻る','cancel')}`;
+ show('fork','行動を編集',html,'pen','fork');
+}
+function redo(i){
+ const action=$('#forkText')?.value.trim();
+ if(!action||guard(action)){toast('行動を入力してください。');return}
+ const model=$('#forkModel')?.value;
+ if(model&&picks.includes(model))v.model=model;
+ let branch;
+ try{branch=rewind(s,i)}catch{toast('この行動の直前の情報が残っていません。');return}
+ dismiss();act(action,branch,i)
+}
+async function act(action,source=s,fork=-1){
+ if(busy||flow||source?.phase!=='play'||source.scene.cursor!==source.scene.pages.length-1||!action?.trim())return;
  if(guard(action)){toast('API キーを行動欄には入力しないでください。');return}
- lastAction=action.trim();const sc=s.scene;
+ lastAction=action.trim();const choice=lastAction;
  if(activeMode==='demo'){
-  bookTurn(s,lastAction,demoTurn(s,lastAction));afterTurn();return
+  const turn=demoTurn(source,choice);bookTurn(source,choice,turn);s=source;leaveInput();logPage();changed();return
  }
  if(!apiKey){keyPanel('switch');return}
- const payload=makePayload(s,lastAction,lab?.prompt);
+ const payload=makePayload(source,choice,lab?.prompt,lab?.tail);
  if(guard(JSON.stringify(payload))){toast('本文や設定にキーを含めないでください。');return}
- const job=busy=new AbortController(),model=v.model,trace=lab?.begin(model,payload);
+ const job=new AbortController(),model=v.model,trace=lab?.begin(model,payload);
  const stats=daily();stats.sent[model]=(stats.sent[model]||0)+1;put('counts',stats);
- show('pending','次の場面を描いています',`<div class="held"><b>Gemini ${esc(labelFor(model))}</b>${esc(lastAction)}</div><p class="sub small">長い場面は生成に時間がかかります。画面はこのままでお待ちください。</p><div class="loading"><i></i><i></i><i></i></div>${btn('close','生成を中止','cancel')}`,'pen','','');
+ const state=flow={job,source,accepted:false,advance:false};
+ v.pending=true;v.writing=false;render();
+ const scene=source.scene;
+ const reader=new SceneReader(byId[scene.id],scene.visual||scene.pages.at(-1),(p,t)=>{
+  if(flow!==state||job.signal.aborted)return;
+  if(guard(p.text))throw Error('format');
+  if(!state.accepted){
+   // Commit a branch only after its first complete line has passed validation.
+   bookTurn(source,choice,{pages:t.pages,actions:defaultActions()});
+   s=source;state.accepted=true;leaveInput();logPage();changed();return
+  }
+  syncTurn(s,t);
+  if(state.advance&&scene.cursor<scene.pages.length-1){state.advance=false;stepStory();changed()}
+ });
+ let fault=null;
  try{
-  const raw=await generate(apiKey,model,payload,job.signal,fetch,trace);
-  if(busy!==job||sc!==s?.scene)return;
-  if(guard(raw))throw Error('format');
-  const turn=interpret(raw,byId[sc.id],sc.pages.at(-1));bookTurn(s,lastAction,turn);
-  if(trace)trace.finish(turn.pages.reduce((a,p)=>a+Array.from(p.text).length,0)+'字・'+turn.pages.length+'ページ');
-  busy=null;dismiss();afterTurn();
+  await generate(apiKey,model,payload,job.signal,fetch,trace,chunk=>{
+   if(flow===state&&!job.signal.aborted)reader.push(chunk)
+  });
+  if(job.signal.aborted)throw Error('cancel');
+  reader.finish()
  }catch(e){
-  if(busy!==job){trace?.finish('中止');return}
-  trace?.finish((faults[e.code]||faults.format)[0]);busy=null;errorPanel(e.code||'format')
+  fault=job.signal.aborted?'cancel':e.code||e.message||'format';
+  if(state.accepted)reader.finish({partial:true});
+ }
+ if(flow!==state)return;
+ flow=null;v.pending=false;
+ if(state.accepted){
+  const turn=reader.data;syncTurn(s,turn);
+  const chars=turn.pages.reduce((a,p)=>a+Array.from(p.text).length,0);
+  trace?.finish(chars+'字・'+turn.pages.length+'ページ'+(turn.skipped?'・除外'+turn.skipped+'行':'')+(fault?'・中断':''));
+  changed();
+  if(fault)toast((fault==='cancel'?'生成を止めました。':'応答が途中で終わりました。')+'届いた場面から続けられます。');
+  else if(turn.fallback)toast('選択肢がなかったため、続き方を補いました。');
+ }else{
+  trace?.finish(fault==='cancel'?'中止':(faults[fault]||faults.format)[0]);
+  render();
+  if(fork>=0){editPast(fork,choice);toast(fault==='cancel'?'元の展開を残しました。':(faults[fault]||faults.format)[0]);return}
+  if(fault==='cancel'){toast('生成を止めました。');return}
+  if(modal)dismiss();errorPanel(faults[fault]?fault:'format')
  }
 }
-function afterTurn(){v.draft='';v.writing=false;lastAction='';logPage();changed()}
 function write(text=v.draft){
- dismiss();v.writing=true;v.draft=text;render();const area=$('textarea');area.focus({preventScroll:true});area.setSelectionRange(text.length,text.length)
+ dismiss();v.writing=true;v.draft=text;render();const area=$('#stage textarea');area.focus({preventScroll:true});area.setSelectionRange(text.length,text.length)
 }
 function dispatch(action){
  clearTimeout(toastTimer);note.classList.remove('show');
  const [key,value]=action.split(':'),n=Number(value);
  if(busy&&!['close','offline'].includes(key))return;
+ if(flow&&!['stop','close','next','hide','restoreUI','log','dev'].includes(key))return;
  switch(key){
   case 'close':cancel();break;
   case 'accept':{const cb=command;dismiss();cb?.();break}
@@ -331,11 +375,11 @@ function dispatch(action){
   case 'continue':{const item=getSave();if(item)restore(item);break}
   case 'title':home();break;
   case 'next':next();break;
-  case 'reader':reader();break;
-  case 'readEnd':{
-   dismiss();while(s.phase==='play'&&s.scene.cursor<s.scene.pages.length-1)stepStory();
-   changed();break
-  }
+  case 'hide':v.hidden=true;stage.querySelector('.encounterView')?.classList.add('noUI');break;
+  case 'restoreUI':v.hidden=false;stage.querySelector('.encounterView')?.classList.remove('noUI');resumeMovie();break;
+  case 'stop':flow?.job.abort();break;
+  case 'editPast':editPast(n);break;
+  case 'regenerate':redo(n);break;
   case 'dev':lab?.handle(value);break;
   case 'auto':auto=!auto;render();break;
   case 'double':while(s.phase==='intro'||s.phase==='morning')stepStory();changed();break;
@@ -356,7 +400,7 @@ function dispatch(action){
   case 'person':tabScroll=$('.hubBody').scrollTop;v.detail=value;render();break;
   case 'back':v.detail=null;render();$('.hubBody').scrollTop=tabScroll;break;
   case 'like':draftLike(s,value);changed();toast(s.likes.includes(value)?'いいねしました。':'いいねを取り消しました。');break;
-  case 'meet':begin(s,value);v.detail=null;changed();break;
+  case 'meet':prepare(value);begin(s,value);v.detail=null;changed();break;
   case 'arrive':arrive();break;
   case 'finish':finish();break;
   case 'choose':act(s.scene.actions[n]);break;
@@ -383,7 +427,20 @@ function dispatch(action){
   }
  }
 }
+let hold=0,startX=0,startY=0,consumeUntil=0;
+function clearHold(){clearTimeout(hold);hold=0}
+document.addEventListener('pointerdown',e=>{
+ clearHold();
+ if(s?.phase!=='play'||modal||v.hidden||v.writing||!e.target.closest('.storyWindow,.touchNext,.sceneUI')||e.target.closest('.pickDock,.top'))return;
+ startX=e.clientX;startY=e.clientY;
+ hold=setTimeout(()=>{if(!modal&&s?.phase==='play'){consumeUntil=performance.now()+750;dispatch('hide')}},500)
+});
+document.addEventListener('pointermove',e=>{if(hold&&Math.hypot(e.clientX-startX,e.clientY-startY)>14)clearHold()});
+for(const name of ['pointerup','pointercancel'])document.addEventListener(name,clearHold);
 document.addEventListener('click',e=>{
+ if(performance.now()<consumeUntil){consumeUntil=0;return}
+ if(!modal&&e.target.closest('[data-advance]')){dispatch('next');return}
+ if(!modal&&s?.phase==='play')resumeMovie();
  const b=e.target.closest('button[data-a]');
  if(!b||b.disabled||!b.isConnected||(modal&&stage.contains(b)))return;
  dispatch(b.dataset.a);
@@ -398,20 +455,19 @@ document.addEventListener('input',e=>{
 document.addEventListener('change',e=>{if(e.target.id==='devRecent'){lab?.input(e);return}if(e.target.id==='first'){settingFirst=e.target.value;drawModels()}});
 document.addEventListener('keydown',e=>{
  if(e.isComposing)return;
- if(e.key==='Escape'){if(modal)cancel();else if(v.writing)dispatch('choices');else if(v.detail)dispatch('back');else if(s)menu();return}
+ if(e.key==='Escape'){if(modal)cancel();else if(v.hidden)dispatch('restoreUI');else if(flow)dispatch('stop');else if(v.writing)dispatch('choices');else if(v.detail)dispatch('back');else if(s)menu();return}
  if(!modal&&!e.repeat&&['Enter',' '].includes(e.key)&&!e.target.closest('button, input, textarea, select, a')&&$('.touchNext')){e.preventDefault();next()}
 });
 function viewport(){
  const vv=window.visualViewport,r=document.documentElement.style;
  if(vv&&vv.scale!==1)return;
  r.setProperty('--vh',(vv?.height||innerHeight)+'px');r.setProperty('--vy',(vv?.offsetTop||0)+'px');
- if(v.writing&&$('.actionPanel'))$('.actionPanel').scrollTop=9999;
+ if(v.writing&&$('.pickDock'))$('.pickDock').scrollTop=9999;
  if(document.activeElement?.id==='secret')document.activeElement.scrollIntoView({block:'nearest'});
 }
 window.visualViewport?.addEventListener('resize',viewport);window.visualViewport?.addEventListener('scroll',viewport);
 window.addEventListener('resize',viewport);window.addEventListener('pageshow',viewport);
 document.addEventListener('visibilitychange',()=>{if(document.hidden){clearTimeout(clock);if($('#secret'))$('#secret').type='password'}else refresh()});
-window.addEventListener('pagehide',()=>{if(lab){lab.reset();memory.clear();sheets.innerHTML=''}if($('#secret'))$('#secret').value='';apiKey='';if(busy){busy.abort();busy=null}});
+window.addEventListener('pagehide',()=>{if(flow){flow.job.abort();if(flow.accepted)save();flow=null;v.pending=false}if(lab){lab.reset();memory.clear();sheets.innerHTML=''}if($('#secret'))$('#secret').value='';apiKey='';if(busy){busy.abort();busy=null}});
 window.addEventListener('pageshow',e=>{if(e.persisted){if(lab){location.reload();return}dismiss();if(!apiKey&&activeMode==='gemini'){render();keyPanel('switch')}}});
 viewport();render();
-
