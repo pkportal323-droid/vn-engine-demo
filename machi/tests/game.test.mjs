@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {cast,byId,newStory,roll,weight,begin,advanceDay,draftLike,bookTurn,makePayload,postMessage,interpret,demoTurn,systemPrompt,rewind,upgradeLog,SceneReader} from '../story.js';
+import {cast,byId,newStory,roll,weight,begin,advanceDay,draftLike,bookTurn,makePayload,syncTurn,postMessage,interpret,demoTurn,systemPrompt,rewind,upgradeLog,SceneReader} from '../story.js';
 import {allowedModel,fetchModels,generate,ApiFault} from '../gemini.js';
 const opener=()=>{const s=newStory();s.phase='hub';begin(s,'go');return s};
 const raw=t=>'[bg: 橋のたもと]\n[chara_show: 剛志, expression: smile]\n[剛志] [main] [smile]: "'+t+'"\n[choices: "名前を聞く" | "川辺を歩く"]';
@@ -29,7 +29,9 @@ test('文法・表情とCGのスコープ。外部の命令は実行しない',(
 });
 test('毎回、相手の履歴・専用文法のみ、末尾の固定文は一回',()=>{
  const s=opener();s.phase='play';s.met.yu={archive:[{action:'別人の秘密'}]};
- bookTurn(s,'話題を振る',interpret(raw('見覚えあるな。'),byId.go));
+ const answer=raw('見覚えあるな。'),turn=interpret(answer,byId.go);
+ bookTurn(s,'話題を振る',turn);
+ syncTurn(s,turn,{role:'user',parts:[{text:'話題を振る'}]},{role:'model',parts:[{text:answer}]});
  const p=makePayload(s,'名前を聞く');let z=JSON.stringify(p);
  assert.equal(p.contents.at(-1).parts[0].text,postMessage);assert.ok(z.includes('話題を振る'));assert.ok(!z.includes('別人の秘密'));
  assert.ok(z.includes('steel'));assert.ok(!z.includes('ユニットバス'));assert.equal(z.split(postMessage).length,2);
@@ -53,12 +55,13 @@ test('剛志の橋とベンチは個別の画角、呼び名は再会にも反�
  assert.equal(steel.pages[0].focus,'mark');assert.equal(steel.pages[1].focus,'face');
  bookTurn(s,a,steel);const b='ベンチに座る';const river=demoTurn(s,b);assert.equal(river.pages[0].cg,'riverside');assert.equal(river.pages[0].focus,'lamp');
  bookTurn(s,b,river);const nick='「マコトって呼んで」';bookTurn(s,nick,demoTurn(s,nick));
- advanceDay(s);s.phase='hub';begin(s,'go');assert.match(s.scene.pages[0].text,/マコト/);
+ advanceDay(s);s.phase='hub';begin(s,'go');assert.match(s.scene.pages.find(p=>p.shot==='notice').text,/マコト/);
 });
 test('単一背景・単一表情の人には不要な変更文法を渡さない',()=>{
  const s=newStory();s.phase='hub';begin(s,'dai');const text=makePayload(s,'手を振る').systemInstruction.parts[0].text;
  assert.ok(text.includes('wave'));assert.ok(!text.includes('steel'));
- assert.ok(!text.includes('chara_show: 大輔'));assert.ok(text.includes('chara_show: 主人公'));assert.ok(!text.includes('[bg:'));
+ assert.match(text,/chara_show: 大輔, position: right, expression: neutral/);
+ assert.ok(text.includes('chara_show: 主人公'));assert.ok(!text.includes('[bg:'));
 });
 test('生成失敗で利用中の場面・履歴が変わらない',()=>{
  const s=opener();s.phase='play';const before=JSON.stringify(s);
@@ -179,7 +182,7 @@ test('過去の行動直前に戻す。別日からの再生成でも後続履�
 test('従来のセーブでも対面中のログと履歴がそろう行動は再生成可能',()=>{
  const s=opener();s.phase='play';s.scene.cursor=1;
  // Reproduce an actual two-page legacy encounter, without the new reverse shot.
- s.scene.pages=s.scene.pages.filter(p=>p.speaker!=='主人公');
+ s.scene.pages=s.scene.pages.slice(1).filter(p=>p.speaker!=='主人公').map(({shot,hidden,leadHidden,...p})=>p);
  for(const p of s.scene.pages)s.log.push({day:1,kind:p.speaker||'地の文',text:p.text});
  const i=s.log.length;bookTurn(s,'挨拶',interpret(raw('こんばんは。'),byId.go));delete s.log[i].replay;delete s.replayPool;
  upgradeLog(s);const fork=rewind(s,i);

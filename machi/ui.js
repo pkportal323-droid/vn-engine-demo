@@ -1,7 +1,7 @@
-import {leadFaces} from './scene.js?v=7';
-import {frame,profileLine} from './opening.js?v=7';
-import {cast,byId,tags} from './story.js?v=7';
-import {labelFor} from './gemini.js?v=7';
+import {leadFaces} from './scene.js?v=8';
+import {frame,profileLine} from './opening.js?v=8';
+import {cast,byId,tags} from './story.js?v=8';
+import {labelFor} from './gemini.js?v=8';
 import {paths} from './icons.js';
 
 export const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -119,8 +119,8 @@ export function promise(s){
  const c=byId[s.scene.id],again=s.scene.reunion;
  const a=again?c.name+'さん、また会いたいな。':c.name+'さんに連絡してみよう。';
  const b=again?'返事が来た。今度はどんな話をしよう。':'……よし、会ってくれるみたいだ！';
- const card=`<div class="connecting"><div class="contact">${portrait(c.id)}<span>${c.name}</span>${icon('chat',16)}</div><div class="bridgeLine"><b>主人公</b><p data-letters>${a}</p><p data-letters>${b}</p></div>${icon('down',17)}</div>`;
- return btn('arrive',image('sunrise','dawn')+card,'full promise greeting','aria-label="場面を進める"');
+ const card=`<div class="arrivalWords" aria-label="主人公の台詞"><b>主人公</b><p data-letters>${esc(a)}</p><p data-letters>${esc(b)}</p>${icon('down',17)}</div>`;
+ return btn('arrive',card,'full promise darkArrival','aria-label="場面を進める"')
 }
 export function play(s,v){
  const sc=s.scene,c=byId[sc.id],p=sc.pages[sc.cursor],last=sc.cursor===sc.pages.length-1,ready=last&&!v.pending;
@@ -128,7 +128,7 @@ export function play(s,v){
  const suffix=kind==='action'?'行動':kind==='thought'?'心の声':kind==='whisper'?(p.to?esc(p.to)+'に小声で':'小声'):'';
  const quote=kind==='thought'?['（','）']:['「','」'];
  const letter=v.echo?esc(v.echo):(who&&!p.continued?quote[0]:'')+esc(p.text)+(who&&!p.more?quote[1]:'');
- const self=p.shot!=='reverse'&&p.shot!=='daydream'&&!p.fullscreen&&!p.black&&!p.leadHidden&&(who==='主人公'||p.leadVisible);
+ const self=!!p.cg&&!p.fullscreen&&!p.black&&!p.leadHidden&&!p.shot&&(who==='主人公'||p.leadVisible);
  const pose=['left','center','right'].includes(p.leadPosition)?p.leadPosition:'left';
  const face=leadFaces.includes(p.leadEmotion)?p.leadEmotion:'neutral';
  const cut=self?`<span class="leadBust at-${pose} face-${face}" role="img" aria-label="主人公"></span>`:'';

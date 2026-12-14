@@ -1,31 +1,47 @@
-import {byId} from './story.js?v=7';
-import {effects,movies,leadFaces} from './scene.js?v=7';
-const assets=new Map();
+import {byId} from './story.js?v=8';
+import {effects,movies,leadFaces} from './scene.js?v=8';
+const assets=new Map(),swaps=new WeakMap();
 let active=null,previous=null,animations=[],curtainTimer=0;
 const reduced=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
 function preload(url){
  if(!assets.has(url)){
   const img=new Image();
   img.src=url;
-  assets.set(url,img.decode().then(()=>true,()=>false))
+  const decode=img.decode().then(()=>true,()=>{
+   if(assets.get(url)===decode)assets.delete(url);
+   return false
+  });
+  assets.set(url,decode)
  }
  return assets.get(url)
 }
-const faceUrl=key=>'../assets/chara/raizo_'+(byId.go.faces.includes(key)?key:'neutral')+'.png';
+const compactFace=key=>'./media/go-'+(byId.go.faces.includes(key)?key:'neutral')+'.webp';
+const partner=c=>c.id==='go'?compactFace('neutral'):'./media/'+c.id+'-sprite.webp';
+const locationArt=c=>c.id==='go'?'./media/bridge.webp':'./media/'+c.id+'-place.webp';
+const hero='lead-stage';
 export function prepare(id){
- preload('./media/lead.webp');
- preload('./media/shoulder.webp');
- if(id==='go'){
-  for(const key of byId.go.faces)preload(faceUrl(key));
-  for(const bg of ['bench','bridge'])preload('./media/'+bg+'.webp');
- }else if(Object.hasOwn(byId,id))preload('./media/'+id+'.webp')
+ const c=byId[id];if(!c)return;
+ for(const url of ['./media/'+hero+'.webp',locationArt(c),partner(c)])preload(url);
+ if(id==='go'){preload('./media/bench.webp');preload(compactFace('smile'))}
 }
-function swap(img,url){
- if(img.dataset.want===url)return;
- img.dataset.want=url;
- // Never clear the current image while its replacement is decoding.
- if(!img.getAttribute('src'))img.src=url;
- else preload(url).then(ok=>{if(ok&&img.isConnected&&img.dataset.want===url)img.src=url});
+function swap(img,url,fallback=''){
+ if(swaps.get(img)?.url===url)return;
+ if(img.getAttribute('src')===url&&img.complete&&img.naturalWidth)return;
+ const ticket={url};swaps.set(img,ticket);
+ const current=()=>img.isConnected&&swaps.get(img)===ticket;
+ const apply=src=>{if(current()&&img.getAttribute('src')!==src)img.src=src};
+ const attempt=async second=>{
+  if(!current())return;
+  if(await preload(url)){
+   if(current()){apply(url);swaps.delete(img)}
+  }else if(current()){
+   if(!second){
+    if(!img.naturalWidth&&fallback&&fallback!==url)preload(fallback).then(ok=>{if(ok&&!img.naturalWidth)apply(fallback)});
+    setTimeout(()=>attempt(true),230)
+   }else swaps.delete(img)
+  }
+ };
+ attempt(false);
 }
 function reel(slot,key,rate){
  const old=slot.querySelector('video');
@@ -102,7 +118,7 @@ export function paint(stage,s,v,html){
  const id=s.scene.id,p=s.scene.pages[s.scene.cursor],c=byId[id];
  if(!active?.isConnected||active.dataset.id!==id){
   leave();prepare(id);
-  stage.innerHTML='<div class="novel full encounterView"><div class="sceneArt full"><img class="background" alt=""><img class="actor" alt=""><i class="overShoulder" aria-hidden="true"></i><i class="leadReaction" aria-hidden="true"></i></div><div class="direction full"></div><div class="curtain full"></div><div class="sceneUI full"></div></div>';
+  stage.innerHTML='<div class="novel full encounterView"><div class="sceneArt full"><img class="background" alt=""><img class="actor" alt=""><i class="overShoulder" aria-hidden="true"></i><i class="leadReaction" aria-hidden="true"></i><i class="leadStage" aria-hidden="true" hidden></i></div><div class="direction full"></div><div class="curtain full"></div><div class="sceneUI full"></div></div>';
   active=stage.firstElementChild;active.dataset.id=id;
  }
  active.classList.toggle('noUI',!!v.hidden);
@@ -111,20 +127,32 @@ export function paint(stage,s,v,html){
  if(previous!==p){
   const movie=Object.hasOwn(movies,p.cg)&&Object.hasOwn(c.art,p.cg)?p.cg:'';
   const focus=p.cg&&c.art[p.cg]?.includes(p.focus)?p.focus:'full';
-  const pos=['left','right'].includes(p.position)?p.position:'center';
+  const pos=['left','center','right'].includes(p.position)?p.position:'right';
   const wish=id==='dai'&&p.shot==='daydream';
-  const cut=wish?'daydream':['shoulder','reverse'].includes(p.shot)?p.shot:'straight';
-  if(id==='dai'&&s.scene.actions.includes('一緒に店まで歩く'))preload('./media/booth.webp');
+  const before=['establish','notice'].includes(p.shot);
+  const vintage=['shoulder','reverse'].includes(p.shot);
+  const duet=!vintage&&!wish&&!p.cg&&!p.fullscreen;
+  const cut=wish?'daydream':vintage?p.shot:before?p.shot:duet?'duet':'straight';
   const expression=leadFaces.includes(p.leadEmotion)?p.leadEmotion:'neutral';
+  const backdrop=id==='go'&&(p.site===c.sites[1]||movie)?'./media/bench.webp':locationArt(c);
+  const subject=id==='go'?compactFace(p.emotion):wish?'./media/booth.webp':duet?partner(c):'./media/'+id+'.webp';
+  const showLead=duet&&!before&&!p.leadHidden,showPartner=!before&&!p.hidden&&!movie;
+  preload(backdrop);if(showPartner)preload(subject);
+  if(id==='dai'&&s.scene.actions.includes('一緒に店まで歩く'))preload('./media/booth.webp');
   const switchImage=()=>{
-  art.dataset.arrival=['reverse','daydream'].includes(art.dataset.shot)?'answer':'';
-  art.dataset.shot=cut;
-  art.querySelector('.leadReaction').className='leadReaction face-'+expression;
-  art.className='sceneArt full '+id+' focus-'+focus+' pos-'+pos+(movie||p.hidden?' noActor':'');
-  if(id==='go'){
-   swap(bg,'./media/'+(p.site===c.sites[1]||movie?'bench':'bridge')+'.webp');swap(actor,faceUrl(p.emotion));
-  }else{bg.hidden=true;swap(actor,'./media/'+(wish?'booth':id)+'.webp')}
-  reel(art,movie,p.rate);
+   art.dataset.arrival=['reverse','daydream'].includes(art.dataset.shot)?'answer':'';
+   art.dataset.shot=cut;
+   art.querySelector('.leadReaction').className='leadReaction face-'+expression;
+   const lead=art.querySelector('.leadStage');
+   lead.hidden=!showLead;lead.className='leadStage face-'+expression;
+   art.className='sceneArt full '+id+' focus-'+focus+' pos-'+pos+(duet?' duet':'')+(!showPartner?' noActor':'');
+   art.dataset.face=expression;
+   art.dataset.layout=showLead&&showPartner?'paired':showLead?'lead-only':showPartner?'partner-only':'empty';
+   art.dataset.voice=p.speaker==='主人公'?'lead':p.speaker===c.name?'other':'narrator';
+   bg.hidden=id!=='go'&&!duet;
+   if(!bg.hidden)swap(bg,backdrop,'./media/bridge.webp');
+   if(showPartner)swap(actor,subject,id==='go'?partner(c):wish?'./media/'+id+'.webp':'');
+   reel(art,movie,p.rate);
   };
   runFX(active,p,switchImage);previous=p
  }

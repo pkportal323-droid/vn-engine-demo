@@ -302,10 +302,10 @@
 /* Room for the other person's face above three choices, even when the
    browser's bars take a large slice of the screen. No change to the text area. */
 @container (max-height:620px) and (min-height:470px){
- .encounterView:has(.storyWindow.hasPick) .sceneArt.go:is(.focus-full,.focus-face)>.actor{
+ .encounterView:has(.storyWindow.hasPick) .sceneArt.go:not(.duet):is(.focus-full,.focus-face)>.actor{
   width:min(182cqw,96cqh);top:3.8%;
  }
- .encounterView:has(.storyWindow.hasPick) .sceneArt:not(.go):is(.focus-full,.focus-face)>.actor{object-position:50% 27%}
+ .encounterView:has(.storyWindow.hasPick) .sceneArt:not(.go,.duet):is(.focus-full,.focus-face)>.actor{object-position:50% 27%}
  .encounterView:has(.storyWindow.hasPick) .sceneArt:not(.go).focus-face>.actor{transform-origin:50% 12%;transform:translateX(-50%) scale(1.12)}
 }
 

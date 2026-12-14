@@ -1,5 +1,5 @@
-import {effects,movies,defaultActions,leadFaces} from './scene.js?v=7';
-export {SceneReader,interpret} from './scene.js?v=7';
+import {effects,movies,defaultActions,leadFaces} from './scene.js?v=8';
+export {SceneReader,interpret} from './scene.js?v=8';
 // machi — story model, kept independent of the UI, storage and network.
 // Actor ids, backgrounds, expressions, CGs and their regions are allowlists.
 export const tags = ['会社員','筋トレ','散歩','アウトドア','読書','珈琲','料理','犬好き','ランニング','写真','釣り','映画'];
@@ -64,18 +64,44 @@ export function draftLike(s,id){
 }
 export function addLog(s,kind,text,extra={}){s.log=[...s.log,{day:s.day,kind,text,...extra}].slice(-200)}
 function page(c,text,speaker='',emotion='neutral',extra={}){return {text,speaker,emotion,site:c.sites[0],cg:'',focus:'full',...extra}}
+const present={
+ go:'橋脚のすき間を、夕日が細く通っていた。頭上を車の音が流れて、そのまま川のほうへ遠ざかる。',
+ dai:'遊歩道の灯りが、一つずつ点き始めた。水面でほどけた光が、足元の石畳まで伸びてくる。',
+ haru:'桜並木を抜けた風が、頬に当たった。少し離れたところで、靴音が規則正しく聞こえる。',
+ shu:'玄関の丸い灯りが、扉の木目を照らしていた。持ってきた手土産の紙袋が、指の間でかさりと鳴った。',
+ yu:'古書店の灯りは、もう外の夕暮れより明るい。軒先の棚から、古い紙の匂いが流れてくる。',
+ sei:'ドアの隙間に珈琲の匂いが残っている。店の奥で、カップをそっと重ねる音がした。'
+};
+function encounterPages(c,again,nickname=''){
+ const id=c.id,mood=again&&id==='go'?'smile':'neutral';
+ const beforeActor={hidden:true,leadHidden:true,leadPosition:'left',position:'right'};
+ const facing={shot:'duet',leadVisible:true,leadPosition:'left',position:'right'};
+ const out=[
+  page(c,present[id],'',mood,{...beforeActor,shot:'establish',fx:[{name:'fade_from_black',ms:560}]}),
+  page(c,again?(nickname?'「'+nickname+'」\n':'')+c.returnVisit:c.meet,'',mood,{...beforeActor,shot:'notice'})
+ ];
+ if(!again)out.push(page(c,c.aside,'主人公',mood,{...facing,kind:'thought',leadEmotion:c.reaction}));
+ out.push(page(c,again?c.again:c.hi,c.name,mood,{...facing,leadEmotion:again?'smile':'neutral'}));
+ return out
+}
 export function begin(s,id){
  if(s.phase!=='hub'||!Object.hasOwn(byId,id)||(!s.candidates.includes(id)&&!s.met[id]))throw Error('今は会えません');
- const c=byId[id],seen=s.met[id],again=!!seen,nickname=seen?.nickname;
- // These are authored shots, not executable cues from generated text. Saved
- // encounters keep their original pages and cursor; this runs only on a new visit.
- const lead=again?(nickname?'「'+nickname+'」\n':'')+c.returnVisit:c.meet;
- const mood=again&&id==='go'?'smile':'neutral';
- const pages=[page(c,lead,'',mood,{shot:'shoulder'})];
- if(!again)pages.push(page(c,c.aside,'主人公',mood,{shot:'reverse',kind:'thought',leadEmotion:c.reaction}));
- pages.push(page(c,again?c.again:c.hi,c.name,mood));
- s.phase='promise';s.step=0;s.scene={id,reunion:again,cursor:0,turns:[],nickname:nickname||'',pages,actions:again?['「また会いたかった」','前に会った日の話をする']:c.open.slice()};
+ const c=byId[id],seen=s.met[id],again=!!seen,nickname=seen?.nickname||'';
+ // Introductions only change for new encounters. Existing save pages and cursor survive.
+ const pages=encounterPages(c,again,nickname);
+ s.phase='promise';s.step=0;s.scene={id,reunion:again,cursor:0,turns:[],nickname,pages,actions:again?['「また会いたかった」','前に会った日の話をする']:c.open.slice()};
  addLog(s,'連絡',c.name+'にメッセージを送った。');
+}
+export function enterEncounter(s){
+ if(s?.phase!=='promise'||!Object.hasOwn(byId,s.scene?.id))return false;
+ const sc=s.scene;
+ // Pending pre-upgrade meetings have not shown a scene yet; only those can
+ // take on the new entrance. A saved page already read is never overwritten.
+ if(sc.cursor===0&&!sc.turns.length&&sc.pages[0]?.shot!=='establish'){
+  sc.pages=encounterPages(byId[sc.id],sc.reunion,sc.nickname);
+ }
+ s.phase='play';
+ return true
 }
 const afterReunion={
  go:'いつもの橋を渡る電車の音で目が覚めた。昨日は剛志のほうが、先に俺を見つけた。',
@@ -115,12 +141,13 @@ export function bookTurn(s,action,t){
  sc.turns=[...sc.turns,pair].slice(-24);sc.visual=t.visual;sc.pages=t.pages;sc.actions=t.actions;sc.cursor=0;addLog(s,'あなた',action,{replay});trimPool(s);
 }
 // Snapshots retain small references to past turns, not recursively nested saves.
-// No key, draft, model setting or raw response is part of a checkpoint.
+// Never store credentials, drafts, server metadata, or hidden provider data.
+// Only the speaker's original public text in contents is part of the history.
 function checkpoint(s,current=s.scene){
  const pool=s.replayPool??={};
  const pack=list=>(list||[]).map(row=>{
-  for(const id of Object.keys(pool))if(pool[id].action===row.action&&pool[id].body===row.body)return id;
-  const id=String(s.replaySeq=(s.replaySeq||0)+1);pool[id]={action:row.action,body:row.body};return id
+  for(const id of Object.keys(pool))if(pool[id].action===row.action&&pool[id].body===row.body&&pool[id].contents?.[1]?.parts?.[0]?.text===row.contents?.[1]?.parts?.[0]?.text)return id;
+  const id=String(s.replaySeq=(s.replaySeq||0)+1);pool[id]={action:row.action,body:row.body,...(row.contents?{contents:row.contents}:{})};return id
  });
  const met=Object.fromEntries(Object.entries(s.met).map(([k,c])=>[k,{...c,archive:pack(c.archive)}]));
  const scene={...current,pages:current.pages.slice(-3),cursor:Math.min(2,current.pages.length-1),turns:pack(current.turns)};
@@ -171,12 +198,13 @@ export function rewind(s,i){
  const fork={...s,...mark,met,phase:'play',step:0,scene:{...mark.scene,turns:read(mark.scene.turns)},log:s.log.slice(0,i),replayPool:{...s.replayPool}};
  trimPool(fork);return fork;
 }
-export function syncTurn(s,t){
+export function syncTurn(s,t,user,model){
  const sc=s.scene;
  sc.pages=t.pages;
  sc.visual=t.visual;
  sc.actions=t.actions.length?t.actions:defaultActions();
- sc.turns.at(-1).body=t.pages.map(remember).join('\n');
+ const pair=sc.turns.at(-1);pair.body=t.pages.map(remember).join('\n');
+ if(contentText(user,'user')===pair.action&&contentText(model,'model'))pair.contents=[user,model];
 }
 export const systemPrompt=`現代日本のビジュアルノベルの小説家としてシナリオを執筆してください。地の文が少なめのライトノベル風の文体にしてください。
 【分量】1回の応答で、地の文と台詞の本文だけで必ず日本語1000文字以上。`;
@@ -185,12 +213,10 @@ export const generationOptions=Object.freeze({maxOutputTokens:16384});
 const scriptRules=c=>{
  const rules=['【文法】1行＝地の文、台詞、演出命令のいずれか。地の文はタグなし。',
  '台詞の構文：[話者] [main] [表情]: "台詞"。話者＝'+c.name+' または 主人公。台詞種別は main、side、thought、whisper:宛先。',
- '主人公の立ち絵：[chara_show: 主人公, position: left, expression: 表情]、[chara_hide: 主人公]。位置は left / center / right。',
+ '主人公の立ち絵：[chara_show: 主人公, position: left, expression: 表情]、[chara_hide: 主人公]。通常は左。',
+ '相手の立ち絵：[chara_show: '+c.name+', position: right, expression: '+(c.faces.length>1?'表情':'neutral')+']、[chara_hide: '+c.name+']。通常は右。',
  '全画面の語り：[fullscreen_text] ～ [fullscreen_text_end]。',
  '画面演出：[direction: 演出名, duration: 600ms]。slow_zoom は scale: 1.01〜1.35。演出名＝'+effects.join(' / ')+'。'];
- if(c.faces.length>1){
-  rules.push('立ち絵：[chara_show: '+c.name+', position: center, expression: 表情]、[chara_hide: '+c.name+']。位置は left / center / right。');
- }
  if(c.sites.length>1)rules.push('背景：[bg: 背景名]。');
  if(Object.keys(c.art).length)rules.push('CG：[cg: 登録名]、[cg_focus: 画角名]、[cg_end]。');
  const videos=Object.keys(c.art).filter(id=>Object.hasOwn(movies,id));
@@ -198,24 +224,33 @@ const scriptRules=c=>{
  rules.push('末尾の行：[choices: "選択肢A" | "選択肢B"]（異なる2件）。');
  return rules.join('\n');
 };
-// Keep recent exchanges intact; older encounters contribute a short memory
-// without repeatedly sending the entire text of each long scene.
-function recent(pairs=[],amount=8600){
- const out=[];
- for(const pair of pairs.slice(-12).reverse()){
-  const len=Math.min(amount,Array.from(pair.body||'').length);
-  if(len<=0)break;
-  const body=Array.from(pair.body).slice(-len).join('');
-  out.unshift({action:pair.action,body});amount-=len;
+// Store only complete text-only Content turns. Never build history from the
+// reading log, which loses cues and formats dialogue for the screen.
+const content=(role,text)=>({role,parts:[{text}]});
+const contentText=(v,role)=>v?.role===role&&v.parts?.length===1&&typeof v.parts[0]?.text==='string'?v.parts[0].text:'';
+function exactContents(pairs=[]){
+ const items=[];
+ for(const pair of pairs){
+  const [u,m]=Array.isArray(pair.contents)?pair.contents:[];
+  if(contentText(u,'user')&&contentText(u,'user')===pair.action&&contentText(m,'model')){
+   items.push(content('user',contentText(u,'user')),content('model',contentText(m,'model')));
+  }
  }
- return out;
+ return items;
+}
+function authoredSeed(c,sc,originalName){
+ const p=encounterPages(c,sc.reunion,originalName);
+ // This is source for the authored opening, not reformatted generated history.
+ // Use one command or a tagged line at a time, the same language as the model.
+ return p.flatMap(x=>x.text.split('\n').map(line=>x.speaker?('['+x.speaker+'] ['+(x.kind||'main')+'] ['+(x.speaker==='主人公'?x.leadEmotion||'neutral':x.emotion)+']: '+JSON.stringify(line)):line)).join('\n')
 }
 export function makePayload(s,action,custom=systemPrompt,tail=postMessage){
  const sc=s.scene,c=byId[sc.id],now=sc.visual||sc.pages.at(-1),memory=s.met[c.id];
  const sheet={主人公:{設定:'新しい街に越してきた成人男性、32歳。',属性:s.tags,呼び名:sc.nickname||'未指定',表情:leadFaces},相手:{名前:c.name,年齢:c.age,職業:c.job,属性:c.role,人物像:c.bio,話し方:c.voice},会った回数:(memory?.count||0)+1,固定場所:c.place,現在地:now.site,背景:c.sites,表情:c.faces,CGと各フォーカス:c.art};
  const text=[custom,scriptRules(c),'【人物・アセット】'+JSON.stringify(sheet)].join('\n\n');
- const context={過去の対面履歴:recent(memory?.archive,5200),今回の確定履歴:recent(sc.turns),直前の場面:sc.pages.slice(-3).map(remember),今回の行動:action};
- return {systemInstruction:{parts:[{text}]},contents:[{role:'user',parts:[{text:JSON.stringify(context)}]},{role:'user',parts:[{text:tail}]}],generationConfig:{...generationOptions}};
+ const intro=[content('user',c.name+'との対面場面を始める。'),content('model',authoredSeed(c,sc,memory?.nickname||''))];
+ const contents=[...exactContents(memory?.archive),...intro,...exactContents(sc.turns),content('user',action),content('user',tail)];
+ return {systemInstruction:{parts:[{text}]},contents,generationConfig:{...generationOptions}};
 }
 
 // Spoken beats belong to the fixed trial, not the prompt. Use only sites and

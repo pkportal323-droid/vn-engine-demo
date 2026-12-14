@@ -1,10 +1,10 @@
-import {frame,trialLine,prepareOpening,setOpeningArt} from './opening.js?v=7';
-import {createWriter,paceFrom} from './letters.js?v=7';
-import {defaultActions} from './scene.js?v=7';
-import {paint,leave,prepare,resumeMovie} from './stage.js?v=7';
-import {byId,tags,newStory,addLog,begin,advanceDay,bookTurn,demoTurn,makePayload,SceneReader,draftLike,rewind,syncTurn,upgradeLog,cast} from './story.js?v=7';
-import {defaults,labelFor,allowedModel,pacificDay,fetchModels,generate} from './gemini.js?v=7';
-import {esc,icon,btn,cta,line,storyLog,title,narrative,hub,profile,promise,play,refreshTags} from './ui.js?v=7';
+import {frame,trialLine,prepareOpening,setOpeningArt} from './opening.js?v=8';
+import {createWriter,paceFrom} from './letters.js?v=8';
+import {defaultActions} from './scene.js?v=8';
+import {paint,leave,prepare,resumeMovie} from './stage.js?v=8';
+import {byId,tags,newStory,addLog,begin,enterEncounter,advanceDay,bookTurn,demoTurn,makePayload,SceneReader,draftLike,rewind,syncTurn,upgradeLog,cast} from './story.js?v=8';
+import {defaults,labelFor,allowedModel,pacificDay,fetchModels,generate} from './gemini.js?v=8';
+import {esc,icon,btn,cta,line,storyLog,title,narrative,hub,profile,promise,play,refreshTags} from './ui.js?v=8';
 
 const $=sel=>document.querySelector(sel);
 const stage=$('#stage'),sheets=$('#sheets'),note=$('#toast');
@@ -30,7 +30,7 @@ function put(k,o){
 }
 // No import, trace, special persistence or editor in a normal launch.
 const development=new URLSearchParams(location.search).get('debug')==='1';
-const lab=development?(await import('./debug.js?v=7')).createDebug({
+const lab=development?(await import('./debug.js?v=8')).createDebug({
  show,toast,getSettings:()=>({first:pref,selected:picks.slice(),model:v.model}),sensitiveValue:guard
 }):null;
 const devLink=()=>lab?line('dev:open','開発モード','tune','本文確認・プロンプト・設定コピー'):'';
@@ -161,8 +161,8 @@ function stepStory(){
 }
 function next(){if(v.hidden){dispatch('restoreUI');return}if(writer.reveal())return;if(flow&&(!flow.accepted||s.scene.cursor===s.scene.pages.length-1)){flow.advance=flow.accepted;return}stepStory();changed()}
 function arrive(){
- if(!s||s.phase!=='promise')return;
- s.phase='play';logPage();changed();
+ if(!enterEncounter(s))return;
+ logPage();changed();
 }
 function finish(){
  const meet=s.phase==='play',h=meet?'今日はここまでにする？':'今日は誰にも会わない？';
@@ -376,10 +376,13 @@ async function act(action,source=s,fork=-1){
   syncTurn(s,t);
   if(state.advance&&scene.cursor<scene.pages.length-1){state.advance=false;stepStory();changed()}
  });
- let fault=null;
+ let fault=null,raw='';
  try{
-  await generate(apiKey,model,payload,job.signal,fetch,trace,chunk=>{
-   if(flow===state&&!job.signal.aborted)reader.push(chunk)
+  raw=await generate(apiKey,model,payload,job.signal,fetch,trace,chunk=>{
+   if(flow===state&&!job.signal.aborted){
+    reader.push(chunk);
+    raw+=chunk
+   }
   });
   if(job.signal.aborted)throw Error('cancel');
   reader.finish()
@@ -390,7 +393,12 @@ async function act(action,source=s,fork=-1){
  if(flow!==state)return;
  flow=null;v.pending=false;
  if(state.accepted){
-  const turn=reader.data;syncTurn(s,turn);
+  const turn=reader.data;
+  // Keep the exact complete-line prefix of a disconnected response. Never
+  // replay unread fragments or any material stopped by the provider.
+  const original=!fault?raw:['cancel','network','length','quota'].includes(fault)?raw.slice(0,raw.lastIndexOf('\n')+1):'';
+  const keep=original&&!guard(original);
+  syncTurn(s,turn,keep?payload.contents.at(-2):null,keep?{role:'model',parts:[{text:original}]}:null);
   const chars=turn.pages.reduce((a,p)=>a+Array.from(p.text).length,0);
   trace?.finish(chars+'字・'+turn.pages.length+'ページ'+(turn.skipped?'・除外'+turn.skipped+'行':'')+(fault?'・中断':''));
   changed();
@@ -474,7 +482,7 @@ function dispatch(action){
   case 'back':v.detail=null;render();$('.hubBody').scrollTop=tabScroll;break;
   case 'like':draftLike(s,value);changed();toast(s.likes.includes(value)?'いいねしました。':'いいねを取り消しました。');break;
   case 'meet':prepare(value);begin(s,value);v.detail=null;changed();break;
-  case 'arrive':arrive();break;
+  case 'arrive':if(!writer.reveal())arrive();break;
   case 'finish':finish();break;
   case 'choose':act(s.scene.actions[n]);break;
   case 'write':write();break;

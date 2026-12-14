@@ -63,7 +63,7 @@ test('主人公と相手の表情・表示状態・位置を独立させる。�
  assert.equal(t.visual.leadEmotion,'flustered');
  const s=newStory();s.phase='hub';begin(s,'dai');
  const system=makePayload(s,'続ける').systemInstruction.parts[0].text;
- assert.ok(system.includes('chara_show: 主人公'));assert.ok(!system.includes('chara_show: 大輔'));
+ assert.ok(system.includes('chara_show: 主人公'));assert.ok(system.includes('chara_show: 大輔, position: right, expression: neutral'));
 });
 test('単位なしの演出秒数とミリ秒、ズーム倍率は旧作の記法でも読める',async()=>{
  const {interpret,byId}=await import('../story.js');
@@ -73,35 +73,35 @@ test('単位なしの演出秒数とミリ秒、ズーム倍率は旧作の記�
  assert.equal(fx('scale: 1.23').scale,1.23);assert.equal(fx('zoom=4').scale,1.35);
 });
 
-test('6人の導入は肩越し→主人公の反応→相手の一言。再会は2ページで会話へ',async()=>{
+test('6人の導入は場所→姿に気付く→主人公の反応→相手。再会は短く違う描写',async()=>{
  const {cast,bookTurn,demoTurn,rewind}=await import('../story.js');
  const arrivals=new Set(),asides=new Set(),reunions=new Set(),mornings=new Set();
  for(const c of cast){
   const s=newStory();s.phase='hub';s.candidates=[c.id];begin(s,c.id);
-  assert.equal(s.scene.pages.length,3);
-  const [see,think,say]=s.scene.pages;
-  assert.equal(see.shot,'shoulder');assert.equal(see.speaker,'');arrivals.add(see.text);
-  assert.equal(think.shot,'reverse');assert.equal(think.speaker,'主人公');assert.equal(think.kind,'thought');
+  assert.equal(s.scene.pages.length,4);
+  const [place,see,think,say]=s.scene.pages;
+  assert.equal(place.shot,'establish');assert.equal(place.leadHidden&&place.hidden,true);
+  assert.equal(see.shot,'notice');assert.equal(see.speaker,'');arrivals.add(see.text);
+  assert.equal(think.shot,'duet');assert.equal(think.speaker,'主人公');assert.equal(think.kind,'thought');
   assert.ok(['neutral','smile','embarrassed','flustered','serious','angry'].includes(think.leadEmotion));asides.add(think.text);
-  assert.equal(say.speaker,c.name);assert.equal(say.text,c.hi);assert.equal(say.shot,undefined);assert.deepEqual(s.scene.actions,c.open);
-  assert.ok(!JSON.stringify(makePayload(s,'話す')).includes('shoulder'));
-  s.phase='play';s.scene.cursor=2;const a='「マコトって呼んで」';bookTurn(s,a,demoTurn(s,a));
-  const replay=rewind(s,s.log.length-1);assert.equal(replay.scene.cursor,2);assert.equal(replay.scene.pages[0].shot,'shoulder');
+  assert.equal(say.speaker,c.name);assert.equal(say.text,c.hi);assert.equal(say.shot,'duet');assert.deepEqual(s.scene.actions,c.open);
+  assert.doesNotMatch(JSON.stringify(makePayload(s,'話す')),/establish|shoulder|reverse/);
+  s.phase='play';s.scene.cursor=3;const a='「マコトって呼んで」';bookTurn(s,a,demoTurn(s,a));
+  const replay=rewind(s,s.log.length-1);assert.equal(replay.scene.cursor,2);assert.equal(replay.scene.pages[0].shot,'notice');
   advanceDay(s);mornings.add(s.yesterday);s.phase='hub';begin(s,c.id);
-  assert.equal(s.scene.pages.length,2);assert.equal(s.scene.pages[0].shot,'shoulder');
-  assert.match(s.scene.pages[0].text,/マコト/);reunions.add(s.scene.pages[0].text.replace(c.name,''));
-  assert.equal(s.scene.pages[1].text,c.again);assert.equal(s.scene.reunion,true);
+  assert.equal(s.scene.pages.length,3);assert.equal(s.scene.pages[0].shot,'establish');
+  assert.match(s.scene.pages[1].text,/マコト/);reunions.add(s.scene.pages[1].text.replace(c.name,''));
+  assert.equal(s.scene.pages[2].text,c.again);assert.equal(s.scene.reunion,true);
  }
  assert.deepEqual([arrivals.size,asides.size,reunions.size,mornings.size],[6,6,6,6])
 });
-test('プレイヤーの心の声を発言と区別してGeminiに渡し、演出用の識別子は送らない',()=>{
- const s=newStory();s.phase='hub';begin(s,'go');s.phase='play';s.scene.cursor=2;
- const p=makePayload(s,'声をかける');const bits=JSON.parse(p.contents[0].parts[0].text).直前の場面;
- assert.equal(bits.length,3);
- assert.ok(bits[1].includes('主人公の心の声：'));assert.ok(bits[2].startsWith('剛志：'));
- assert.ok(!JSON.stringify(bits).includes('reverse'))
+test('固定の対面導入はタグ付きの台本。見た目・改ページ用の識別子は Gemini に渡さない',()=>{
+ const s=newStory();s.phase='hub';begin(s,'go');s.phase='play';s.scene.cursor=3;
+ const text=makePayload(s,'声をかける').contents.find(c=>c.role==='model').parts[0].text;
+ assert.match(text,/\[主人公\] \[thought\] \[flustered\]/u);
+ assert.match(text,/\[剛志\] \[main\] \[neutral\]:/u);
+ assert.doesNotMatch(text,/duet|establish|reverse|主人公の心の声：/u);
 });
-
 test('プロフィールは二度の書き直しから最後のひとことへ。書きかけは残さない',async()=>{
  const {trialLine}=await import('../opening.js');
  const draft=prologue.at(-2);assert.ok(draft.draft);assert.ok(!draft.bio);

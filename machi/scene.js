@@ -1,4 +1,4 @@
-import {graphemes} from './letters.js?v=7';
+import {graphemes} from './letters.js?v=8';
 // Streaming subset of the original scene language. No eval or script routing.
 export const leadFaces=['neutral','smile','serious','embarrassed','flustered','angry'];
 const isLead=who=>['主人公','俺','自分','あなた','player','me'].includes(who);
@@ -44,9 +44,9 @@ function visual(c,p){
  return {site:c.sites.includes(p.site)?p.site:c.sites[0],emotion:c.faces.includes(p.emotion)?p.emotion:c.faces[0],
  leadEmotion:leadFaces.includes(p.leadEmotion)?p.leadEmotion:'neutral',
  leadPosition:['left','center','right'].includes(p.leadPosition)?p.leadPosition:'left',
- leadVisible:!!p.leadVisible,leadHidden:!!p.leadHidden,
+ leadVisible:p.leadVisible!==false,leadHidden:!!p.leadHidden,
  cg,focus:cg&&c.art[cg]?.includes(p.focus)?p.focus:'full',rate:cg&&isFinite(p.rate)?Math.max(.25,Math.min(3,p.rate)):1,
- position:['left','right','center'].includes(p.position)?p.position:'center',hidden:!!p.hidden,black:false,fullscreen:false};
+ position:['left','right','center'].includes(p.position)?p.position:'right',hidden:!!p.hidden,black:false,fullscreen:false};
 }
 export const defaultActions=()=>['そのまま話を続ける','相手の反応を待つ'];
 export class SceneReader{
@@ -93,7 +93,7 @@ export class SceneReader{
   }
   if((m=l.match(/^\[chara_show\s*[:：]\s*([^,，\]]+)(.*)\]$/i))){
    const lead=isLead(unquote(m[1]));
-   if(!lead&&(c.faces.length<2||!this.actor(m[1])))return false;
+   if(!lead&&!this.actor(m[1]))return false;
    const next={hidden:false};for(const arg of m[2].split(/[,，]/).filter(Boolean)){
     const [k,value]=arg.trim().split(/\s*[:：=]\s*/).map(unquote);
     if(k==='expression'&&(lead?leadFaces:c.faces).includes(value))next.emotion=value;
@@ -110,7 +110,7 @@ export class SceneReader{
   if((m=l.match(/^\[chara_hide(?:\s*[:：]\s*([^\]]+))?\]$/i))){
    const who=unquote((m[1]||'').split(/[,，]/)[0]);
    if(isLead(who)){v.leadVisible=false;v.leadHidden=true;return true}
-   if(c.faces.length<2||who&&!this.actor(who))return false;
+   if(who&&!this.actor(who))return false;
    v.hidden=true;return true;
   }
   if((m=l.match(/^\[cg\s*[:：]\s*"?([\w-]+)"?\s*\]$/i))){
