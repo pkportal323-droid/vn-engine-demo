@@ -1,11 +1,11 @@
-import {commonIntro,morning} from './story.js?v=5';
+import {commonIntro,morning} from './story.js?v=6';
 export const legacyIntro=commonIntro;
 // A saved step from the original three-page opening keeps its original meaning.
 export const prologue=[
- {art:'diner',shot:'dish',who:'隣の席の男',copy:'「なあ。最後の一個、食う？」'},
+ {art:'neighbors',shot:'dish',who:'隣の席の男',copy:'「なあ。最後の一個、食う？」'},
  {art:'diner',shot:'table',copy:'思わず箸を止めた。\n聞かれたのは俺じゃない。隣の席の、俺と同じくらい肩幅のある男だ。'},
- {art:'diner',shot:'table',copy:'「お前、もう四つ食っただろ」\n「……数えてたのかよ」\n二人とも、ひどく楽しそうに笑った。'},
- {art:'diner',shot:'glance',copy:'最後の餃子は、箸でふたつに割られた。大きい方を、何も言わずに相手の皿へ。'},
+ {art:'neighbors',shot:'pair',copy:'「お前、もう四つ食っただろ」\n「……数えてたのかよ」\n二人とも、ひどく楽しそうに笑った。'},
+ {art:'neighbors',shot:'share',copy:'「じゃ、半分こな」\n\nふたりとも、ひと口でいけるくせに。'},
  {art:'diner',shot:'glance',who:'主人公',copy:'「……いいな、ああいうの」'},
  {art:'walk',shot:'street',copy:'この街に越して三週間。駅からの近道は覚えた。餃子のうまい店も見つけた。'},
  {art:'walk',shot:'street',copy:'でも、「今からどう？」って誘える男は、まだひとりもいない。'},
@@ -31,6 +31,11 @@ export function frame(s){
  }
  const step=Math.min(2,Math.max(0,s.step|0));
  const lines=morning(s);
+ // A small change of routine after seeing someone again. Read the previous
+ // day from the existing contacts, so no transient state enters a save file.
+ if(step===0&&Object.values(s.met||{}).some(v=>v?.last===s.day-1&&v.count>1)){
+  return {art:'quiet',shot:'mirror',copy:lines[0],last:false,notify:false};
+ }
  if(s.opening===4&&s.day===1){
   lines[0]='コトン、とテーブルの上でスマホが鳴った。\nカーテンの向こうは、もう朝だ。';
   lines[1]='寝ぼけたまま画面を覗く。昨夜のひとことに、もう反応が来ていた。';
@@ -42,7 +47,7 @@ export function frame(s){
 }
 const assets=new Map();
 export function prepareOpening(){
- for(const id of ['diner','walk','sunrise','player']){
+ for(const id of ['neighbors','diner','walk','sunrise','player']){
   if(assets.has(id))continue;
   const art=new Image();art.decoding='async';art.src='./media/'+id+'.webp';assets.set(id,art);
   art.decode().catch(()=>{});
@@ -50,20 +55,30 @@ export function prepareOpening(){
 }
 // Keep one painted image until its successor has decoded. Old requests may
 // finish out of order when holding skip or tapping ahead on a mobile network.
+const pending=new WeakMap();
 export function setOpeningArt(slot,f){
- const next=f.art;slot.dataset.requested=f.shot;
- if(slot.dataset.want===next){slot.dataset.shot=f.shot;return}
- slot.dataset.want=next;
- const old=slot.querySelector('.onAir');
+ const {art,shot}=f;
+ const current=slot.querySelector('.onAir');
+ slot.dataset.want=art;slot.dataset.requested=shot;
+ if(current?.dataset.art===art){
+  pending.delete(slot);slot.dataset.shot=shot;current.dataset.shot=shot;return
+ }
+ if(pending.get(slot)?.dataset.art===art)return;
  const img=new Image();img.className='openingStill';img.alt='';img.draggable=false;
- img.src='./media/'+next+'.webp';
+ img.dataset.art=art;pending.set(slot,img);
  const show=()=>{
-  if(!slot.isConnected||slot.dataset.want!==next)return;
-  slot.dataset.shot=slot.dataset.requested;slot.appendChild(img);img.getBoundingClientRect();
-  img.classList.add('onAir');
-  if(old){old.classList.remove('onAir');setTimeout(()=>old.remove(),610)}
+  if(!slot.isConnected||pending.get(slot)!==img)return;
+  pending.delete(slot);
+  // Each still keeps its own camera. The outgoing close-up must never be
+  // reframed as the incoming wide shot while the two are dissolving.
+  img.dataset.shot=slot.dataset.shot=slot.dataset.requested;
+  slot.appendChild(img);img.getBoundingClientRect();img.classList.add('onAir');
+  if(current){current.classList.remove('onAir');setTimeout(()=>current.remove(),480)}
  };
+ img.src='./media/'+art+'.webp';
  img.decode().then(show,()=>{
-  if(!old&&next!=='morning'){img.src='./media/morning.webp';show()}
+  if(pending.get(slot)!==img)return;
+  if(current||art==='morning'){pending.delete(slot);return}
+  img.src='./media/morning.webp';img.decode().then(show,()=>{})
  });
 }

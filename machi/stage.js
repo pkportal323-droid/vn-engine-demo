@@ -1,5 +1,5 @@
-import {byId} from './story.js?v=5';
-import {effects,movies,leadFaces} from './scene.js?v=5';
+import {byId} from './story.js?v=6';
+import {effects,movies,leadFaces} from './scene.js?v=6';
 const assets=new Map();
 let active=null,previous=null,animations=[],curtainTimer=0;
 const reduced=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -112,16 +112,18 @@ export function paint(stage,s,v,html){
   const movie=Object.hasOwn(movies,p.cg)&&Object.hasOwn(c.art,p.cg)?p.cg:'';
   const focus=p.cg&&c.art[p.cg]?.includes(p.focus)?p.focus:'full';
   const pos=['left','right'].includes(p.position)?p.position:'center';
-  const cut=['shoulder','reverse'].includes(p.shot)?p.shot:'straight';
+  const wish=id==='dai'&&p.shot==='daydream';
+  const cut=wish?'daydream':['shoulder','reverse'].includes(p.shot)?p.shot:'straight';
+  if(id==='dai'&&s.scene.actions.includes('一緒に店まで歩く'))preload('./media/booth.webp');
   const expression=leadFaces.includes(p.leadEmotion)?p.leadEmotion:'neutral';
   const switchImage=()=>{
-  art.dataset.arrival=art.dataset.shot==='reverse'?'answer':'';
+  art.dataset.arrival=['reverse','daydream'].includes(art.dataset.shot)?'answer':'';
   art.dataset.shot=cut;
   art.querySelector('.leadReaction').className='leadReaction face-'+expression;
   art.className='sceneArt full '+id+' focus-'+focus+' pos-'+pos+(movie||p.hidden?' noActor':'');
   if(id==='go'){
    swap(bg,'./media/'+(p.site===c.sites[1]||movie?'bench':'bridge')+'.webp');swap(actor,faceUrl(p.emotion));
-  }else{bg.hidden=true;swap(actor,'./media/'+id+'.webp')}
+  }else{bg.hidden=true;swap(actor,'./media/'+(wish?'booth':id)+'.webp')}
   reel(art,movie,p.rate);
   };
   runFX(active,p,switchImage);previous=p

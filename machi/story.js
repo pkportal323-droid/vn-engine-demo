@@ -1,5 +1,5 @@
-import {effects,movies,defaultActions,leadFaces} from './scene.js?v=5';
-export {SceneReader,interpret} from './scene.js?v=5';
+import {effects,movies,defaultActions,leadFaces} from './scene.js?v=6';
+export {SceneReader,interpret} from './scene.js?v=6';
 // machi — story model, kept independent of the UI, storage and network.
 // Actor ids, backgrounds, expressions, CGs and their regions are allowlists.
 export const tags = ['会社員','筋トレ','散歩','アウトドア','読書','珈琲','料理','犬好き','ランニング','写真','釣り','映画'];
@@ -77,6 +77,14 @@ export function begin(s,id){
  s.phase='promise';s.step=0;s.scene={id,reunion:again,cursor:0,turns:[],nickname:nickname||'',pages,actions:again?['「また会いたかった」','前に会った日の話をする']:c.open.slice()};
  addLog(s,'連絡',c.name+'にメッセージを送った。');
 }
+const afterReunion={
+ go:'いつもの橋を渡る電車の音で目が覚めた。昨日は剛志のほうが、先に俺を見つけた。',
+ dai:'鏡に映った俺は、ずいぶん機嫌がいい。昨日、大輔に手を振ったときも、こんな顔だったのかな。',
+ haru:'桜並木の角を思い出す。まっすぐ俺に向かってきた、昨日の晴人の足音まで。',
+ shu:'朝、玄関を出る前に吹き出した。修平の家のチャイム、今度こそ俺が先に押してやる。',
+ yu:'机の上に、文庫本が二冊。昨日、悠人が差し出したときの、少し得意そうな顔が浮かんだ。',
+ sei:'洗面台の鏡に向かって、小さく「ただいま」と言ってみた。昨日、誠の店で言いそびれたひと言だ。'
+};
 export function advanceDay(s){
  if(!['hub','play'].includes(s.phase))return;
  const sc=s.scene;
@@ -84,7 +92,7 @@ export function advanceDay(s){
    const c=byId[sc.id],old=s.met[c.id]||{count:0,archive:[]};
    const last=sc.turns.at(-1),topic=last?last.action.slice(0,25):c.place+'で顔を合わせた。';
    s.met[c.id]={count:old.count+1,last:s.day,topic,nickname:sc.nickname,archive:[...old.archive,...sc.turns].slice(-12)};
-   s.yesterday=old.count?c.name+'に、もう一度会った。初めて会った日のことも、まだはっきり覚えてる。':c.after;
+   s.yesterday=old.count?afterReunion[c.id]:c.after;
    addLog(s,'帰り道',c.name+'と別れた。');
  }else{s.yesterday='昨日はひとりで、のんびり過ごした。';addLog(s,'休日','今日は誰にも会わなかった。')}
  s.day++;s.phase='morning';s.step=0;s.scene=null;s.candidates=roll(s);s.likes=[];
@@ -248,9 +256,16 @@ export function demoTurn(s,action){
    lead='大輔はちょっと考えて、指を四本立てた。';
    reply=action.includes('一人で')?'じゃあ四皿だな。俺も二皿いける。……あんた、誘い方うまいな。':'いや、四皿にしよう。最後の一個、あんたに譲れる気がしない。';
    options=['「最後の一個は、半分ずつで」','一緒に店まで歩く'];focus='face'
- }else if(profile&&n===2&&!x.reunion&&x.turns[0].action===c.open[0]&&/二皿/.test(x.turns[1].action)&&/最後の一個|一緒に店/.test(action)){
-   lead='店までの道を、誰かと並んで歩くのは初めてだ。';reply='最後の一個は、半分こしようか。……大きいほう、どっちが取る？';focus='face';
-   options=['「じゃあ、俺が分ける役な」','「なんて呼べばいい？」']
+ }else if(profile&&n===2&&!x.reunion&&x.turns[0].action===c.open[0]&&/二皿/.test(x.turns[1].action)&&['「最後の一個は、半分ずつで」','一緒に店まで歩く'].includes(action)){
+   // The protagonist imagines the seat next to him. This authored insert
+   // does not move the two men away from the promenade in the model's state.
+   const share=action==='「最後の一個は、半分ずつで」';
+   const words=share?'あの赤い席に、俺と大輔が並んでる。……なんだ。けっこう、しっくりくるな。':'ふと、あの店にいる二人を想像した。隣で笑ってるのは大輔で、笑わせたのは、俺だ。';
+   const answer=share?'じゃ、俺が分ける。あんたに任せたら、大きいほう、こっちにくれそうだから。':'なに笑ってんの？　……いや、俺もちょっと想像してた。二人で食ってるとこ。';
+   return {pages:[
+    page(c,words,'主人公','neutral',{shot:'daydream',kind:'thought',leadEmotion:'smile'}),
+    page(c,answer,c.name,'neutral',{cg:'wave',focus:'face'})
+   ],actions:[share?'「じゃあ、小さい方をもらう」':'「あんたも、いい顔してたよ」','「なんて呼べばいい？」']}
  }else if(nameQuestion){lead=c.name+'はひと呼吸おいて笑った。';reply=c.name+'、でいいよ。そっちは？\nなんて呼ばれたい？';options=['自分も下の名前を伝える','「ケンって呼んで」'];focus='face'}
  else if(/って呼んで|と呼んで|下の名前/.test(action)){lead='自分の呼び名を、ゆっくりと伝えた。';reply='いいね。じゃあ、次に会ったときもそう呼んでいい？';options=['「うん、約束」','今度はこっちから誘うと伝える'];focus='face'}
  else if(c.id==='go'&&/橋|仕事|職人|革|現場/.test(action)){

@@ -1,10 +1,10 @@
-import {frame,trialLine,prepareOpening,setOpeningArt} from './opening.js?v=5';
-import {createWriter,paceFrom} from './letters.js?v=5';
-import {defaultActions} from './scene.js?v=5';
-import {paint,leave,prepare,resumeMovie} from './stage.js?v=5';
-import {byId,tags,newStory,addLog,begin,advanceDay,bookTurn,demoTurn,makePayload,SceneReader,draftLike,rewind,syncTurn,upgradeLog,cast} from './story.js?v=5';
-import {defaults,labelFor,allowedModel,pacificDay,fetchModels,generate} from './gemini.js?v=5';
-import {esc,icon,btn,cta,line,storyLog,title,narrative,hub,profile,promise,play} from './ui.js?v=5';
+import {frame,trialLine,prepareOpening,setOpeningArt} from './opening.js?v=6';
+import {createWriter,paceFrom} from './letters.js?v=6';
+import {defaultActions} from './scene.js?v=6';
+import {paint,leave,prepare,resumeMovie} from './stage.js?v=6';
+import {byId,tags,newStory,addLog,begin,advanceDay,bookTurn,demoTurn,makePayload,SceneReader,draftLike,rewind,syncTurn,upgradeLog,cast} from './story.js?v=6';
+import {defaults,labelFor,allowedModel,pacificDay,fetchModels,generate} from './gemini.js?v=6';
+import {esc,icon,btn,cta,line,storyLog,title,narrative,hub,profile,promise,play} from './ui.js?v=6';
 
 const $=sel=>document.querySelector(sel);
 const stage=$('#stage'),sheets=$('#sheets'),note=$('#toast');
@@ -30,7 +30,7 @@ function put(k,o){
 }
 // No import, trace, special persistence or editor in a normal launch.
 const development=new URLSearchParams(location.search).get('debug')==='1';
-const lab=development?(await import('./debug.js?v=5')).createDebug({
+const lab=development?(await import('./debug.js?v=6')).createDebug({
  show,toast,getSettings:()=>({first:pref,selected:picks.slice(),model:v.model}),sensitiveValue:guard
 }):null;
 const devLink=()=>lab?line('dev:open','開発モード','tune','本文確認・プロンプト・設定コピー'):'';
@@ -67,7 +67,7 @@ function refresh(){
  const paused=!!(busy||modal||document.hidden||v.hidden);
  writer.pause(paused);
  if(paused||!writer.done())return;
- if(s?.phase==='promise')clock=setTimeout(arrive,reducedMotion.matches?3300:3850);
+ if(s?.phase==='promise')clock=setTimeout(arrive,pace?2450:3300);
  if(auto&&['intro','morning'].includes(s?.phase))clock=setTimeout(next,2150+Math.min(frame(s).copy.length*25,1600));
 }
 function render({alreadyRead=false}={}){
@@ -75,7 +75,8 @@ function render({alreadyRead=false}={}){
  v.dev=!!lab;v.online=!!apiKey&&activeMode==='gemini';
  v.echo=flow&&!flow.accepted&&flow.source===s?lastAction:'';
  const opening=s?.phase==='intro'||s?.phase==='morning';
- const view=!s?title(!!getSave()):s.phase==='hub'?(v.detail?profile(s,v.detail):hub(s,v)):s.phase==='promise'?promise(s):s.phase==='play'?play(s,v):narrative(s,auto);
+ const arriving=s?.phase==='hub'&&!!stage.querySelector('.openingView');
+ const view=!s?title(getSave()?.s):s.phase==='hub'?(v.detail?profile(s,v.detail):hub(s,v)):s.phase==='promise'?promise(s):s.phase==='play'?play(s,v):narrative(s,auto);
  if(s?.phase==='play'){
   paint(stage,s,v,view);
   if(v.writing)restoreCursor();
@@ -94,6 +95,8 @@ function render({alreadyRead=false}={}){
   writer.bind(panel,s.phase+'-'+s.day+'-'+s.step,pace,card?visible=>card.textContent=trialLine(visible):null);
  }else{
   writer.reset();stage.innerHTML=view;
+  if(arriving)stage.firstElementChild.classList.add('arriving');
+  if(s?.phase==='promise')writer.bind(stage.firstElementChild,s.scene,pace);
  }
  if(v.pending)stage.insertAdjacentHTML('beforeend',btn('stop','生成を中止','inlineWait branchStop'));
  if(lab){

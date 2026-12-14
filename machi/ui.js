@@ -1,7 +1,7 @@
-import {leadFaces} from './scene.js?v=5';
-import {frame} from './opening.js?v=5';
-import {cast,byId,tags} from './story.js?v=5';
-import {labelFor} from './gemini.js?v=5';
+import {leadFaces} from './scene.js?v=6';
+import {frame} from './opening.js?v=6';
+import {cast,byId,tags} from './story.js?v=6';
+import {labelFor} from './gemini.js?v=6';
 import {paths} from './icons.js';
 
 export const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -32,11 +32,16 @@ export function storyLog(log){
  }
  return rows;
 }
-export function title(active){
+export function title(saved){
+ // The title can be visible to someone else. Keep character names, user
+ // actions and generated text inside the restored game.
+ const progress=saved?.phase==='intro'?'序章':esc(saved?.day)+'日目';
+ const resume=btn('continue','<small>'+progress+'</small>つづきから<i>'+icon('go',19)+'</i>','cta returnGame');
+ const controls=saved?resume+btn('new','はじめから','glass resume'):cta('new','はじめから');
  return `<div class="title full">${sky()}
  <div class="signature"><div>MACHI　 /　 A STORY OF US</div><h1>きょう、<br>誰と会う？</h1><i></i></div>
  ${btn('settings',icon('gear',17)+'設定','glass titleSettings')}
- <footer>${cta('new','はじめから')}${btn('continue','つづきから','glass resume',active?'':'disabled')}</footer></div>`
+ <footer>${controls}</footer></div>`
 }
 export function narrative(s,auto){
  const intro=s.phase==='intro',cards=s.candidates,f=frame(s);
@@ -78,14 +83,14 @@ const dayNum=s=>`<span class="day">${icon('sun',15)} ${s.day}日目・朝</span>
 export function hub(s,v){
  const chat=v.tab==='chat', gridView=v.tab==='grid', edit=v.tab==='own';
  const ids=chat?Object.keys(s.met).sort((a,b)=>s.met[b].last-s.met[a].last):s.candidates;
- const list=`<div class="heading"><h2>${chat?'チャット':'今朝のマッチング'}</h2><b class="count">${ids.length}${chat?'人':'件'}</b></div>
- <p class="sub">${chat?'前に会った人に連絡して、また会えます。':'会いたい人のプロフィールを見てみよう。'}</p>
+ const list=`<div class="heading meetingCount"><h2>${chat?'チャット':'今朝のマッチング'}</h2><b class="count">${ids.length}${chat?'人':'件'}</b></div>
+ <p class="sub">${chat?'連絡したい人を選んで、また会おう。':'気になる人をひとり選んで、プロフィールへ。'}</p>
  ${ids.length?`<div class="cardList">${ids.map(id=>card(byId[id],chat?s.met[id]:null)).join('')}</div>`:
  empty(chat?'まだ会った人がいません':'新しい出会いはありません',chat?'一度会うと、ここからまた誘えます。':'チャットから、前に会った人を誘えます。',chat?'chat':'meet')+btn(chat?'tab:match':'tab:chat',(chat?'今朝のマッチング':'チャット')+'を見る','link')}
- <div class="grow"></div><p class="guidance">${chat?'会いたい人を選ぶと連絡できます。':'気になる人をひとり選べます。'}</p>
+ <div class="grow listGap"></div>
  ${btn('finish',icon('xday',18)+'今日は何もしない','outline')}`;
  return `<div class="app full"><header>${brand}${dayNum(s)}${btn('menu',icon('menu',19),'hubMenu','aria-label="ゲームメニュー"')}</header>
- <div class="hubBody scroll ${gridView?'gridView':''}">${gridView?grid(s,v.filter):edit?own(v.localTags):list}</div>
+ <div class="hubBody scroll ${gridView?'gridView':edit?'':'meetingList'}">${gridView?grid(s,v.filter):edit?own(v.localTags):list}</div>
  <nav>${[['grid','city','ロケーション'],['match','meet','マッチング'],['chat','chat','チャット'],['own','me','プロフィール']].map(([k,i,title])=>btn('tab:'+k,icon(i,24)+title+(k==='match'&&s.candidates.length?'<i>'+s.candidates.length+'</i>':''),v.tab===k?'on':'','aria-current="'+(v.tab===k?'page':'false')+'"')).join('')}</nav></div>`;
 }
 export function profile(s,id){
@@ -102,7 +107,7 @@ export function promise(s){
  const c=byId[s.scene.id],again=s.scene.reunion;
  const a=again?c.name+'さん、また会いたいな。':c.name+'さんに連絡してみよう。';
  const b=again?'返事が来た。今度はどんな話をしよう。':'……よし、会ってくれるみたいだ！';
- const card=`<div class="connecting"><div class="contact">${portrait(c.id)}<span>${c.name}</span>${icon('chat',16)}</div><div class="bridgeLine"><b>主人公</b><p>${a}</p><p>${b}</p></div>${icon('down',17)}</div>`;
+ const card=`<div class="connecting"><div class="contact">${portrait(c.id)}<span>${c.name}</span>${icon('chat',16)}</div><div class="bridgeLine"><b>主人公</b><p data-letters>${a}</p><p data-letters>${b}</p></div>${icon('down',17)}</div>`;
  return btn('arrive',image('sunrise','dawn')+card,'full promise greeting','aria-label="場面を進める"');
 }
 export function play(s,v){
@@ -111,7 +116,7 @@ export function play(s,v){
  const suffix=kind==='action'?'行動':kind==='thought'?'心の声':kind==='whisper'?(p.to?esc(p.to)+'に小声で':'小声'):'';
  const quote=kind==='thought'?['（','）']:['「','」'];
  const letter=v.echo?esc(v.echo):(who&&!p.continued?quote[0]:'')+esc(p.text)+(who&&!p.more?quote[1]:'');
- const self=p.shot!=='reverse'&&!p.fullscreen&&!p.black&&!p.leadHidden&&(who==='主人公'||p.leadVisible);
+ const self=p.shot!=='reverse'&&p.shot!=='daydream'&&!p.fullscreen&&!p.black&&!p.leadHidden&&(who==='主人公'||p.leadVisible);
  const pose=['left','center','right'].includes(p.leadPosition)?p.leadPosition:'left';
  const face=leadFaces.includes(p.leadEmotion)?p.leadEmotion:'neutral';
  const cut=self?`<span class="leadBust at-${pose} face-${face}" role="img" aria-label="主人公"></span>`:'';

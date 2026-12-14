@@ -12,7 +12,7 @@ test('序章は食堂→帰り道→最初の朝へ。以前の途中セーブ�
   assert.equal(p.copy,prologue[i].copy);assert.ok(p.copy.length>0&&p.copy.length<90);
   assert.equal(p.last,i===prologue.length-1);seen.add(p.art);
  }
- assert.deepEqual([...seen],['diner','walk']);
+ assert.deepEqual([...seen],['neighbors','diner','walk']);
  delete s.opening;
  for(let i=0;i<3;i++){s.step=i;assert.equal(frame(s).copy,legacyIntro[i]);assert.equal(frame(s).last,i===2)}
 });
@@ -151,4 +151,46 @@ test('体験版の6人×最初の2択には、その人の言葉で選んだ行�
   }
  }
  assert.equal(replies.size,12)
+});
+
+test('食堂で目にした二人と、まだ想像の中の二人。大輔の選択にだけ呼応する',async()=>{
+ const {demoTurn,bookTurn,rewind}=await import('../story.js');
+ assert.equal(prologue[0].art,'neighbors');assert.equal(prologue[0].shot,'dish');
+ assert.equal(prologue[2].art,'neighbors');assert.equal(prologue[4].art,'diner');
+ for(const second of [0,1])for(const third of [0,1]){
+  const s=newStory();s.phase='hub';begin(s,'dai');s.phase='play';s.scene.cursor=2;
+  for(const choice of [0,second,third]){
+   const a=s.scene.actions[choice];bookTurn(s,a,demoTurn(s,a));s.scene.cursor=s.scene.pages.length-1
+  }
+  const [wish,answer]=s.scene.pages;
+  assert.equal(wish.shot,'daydream');assert.equal(wish.kind,'thought');assert.equal(wish.speaker,'主人公');
+  assert.equal(wish.site,'遊歩道');assert.equal(answer.site,wish.site);assert.equal(answer.shot,undefined);
+  assert.equal(answer.speaker,'大輔');assert.ok(!JSON.stringify(makePayload(s,'見上げる')).includes('daydream'));
+  assert.ok(!makePayload(s,'見上げる').systemInstruction.parts[0].text.includes('booth'));
+  const back=rewind(s,s.log.length-1);assert.ok(!back.scene.pages.some(p=>p.shot==='daydream'));
+  assert.ok(!demoTurn(back,'やっぱり今はやめる').pages.some(p=>p.shot==='daydream'));
+ }
+});
+test('続きがあれば再開を優先。進み具合だけを示し、会った人と自由入力は出さない',async()=>{
+ const {title}=await import('../ui.js');
+ const initial=title(null);
+ assert.match(initial,/data-a="new"/);assert.ok(!initial.includes('data-a="continue"'));
+ const s=newStory();assert.match(title(s),/序章/);s.day=11;s.phase='hub';begin(s,'go');s.phase='play';
+ s.scene.pages.at(-1).text='今日だけの話';
+ const again=title(s);assert.match(again,/11日目/);assert.ok(!/今日だけの話|剛志/.test(again));
+ assert.ok(again.indexOf('data-a="continue"')<again.indexOf('data-a="new"'));
+ assert.match(again,/data-a="continue" class="cta/);
+});
+test('再会した次の朝は、相手ごとに異なる場面を思い返す。出会いの抽選は従来どおり',async()=>{
+ const {cast}=await import('../story.js');
+ const words=new Set();
+ for(const c of cast){
+  const s=newStory();s.phase='hub';s.candidates=[c.id];begin(s,c.id);s.phase='play';advanceDay(s);
+  const first=s.yesterday;s.phase='hub';begin(s,c.id);s.phase='play';advanceDay(s);
+  assert.notEqual(first,s.yesterday);assert.equal(frame(s).copy,s.yesterday);
+  assert.equal(frame(s).art,'quiet');s.step=1;assert.ok(frame(s).notify);assert.equal(frame(s).art,'morning');
+  assert.ok(!s.candidates.includes(c.id));words.add(s.yesterday.replaceAll(c.name,''));
+  s.phase='hub';advanceDay(s);assert.equal(frame(s).art,'morning');assert.notEqual(s.yesterday,first);
+ }
+ assert.equal(words.size,6);
 });
