@@ -1,5 +1,5 @@
-import {byId} from './story.js?v=10';
-import {effects,movies,stills,leadFaces,portraitOf} from './scene.js?v=10';
+import {byId} from './story.js?v=11';
+import {effects,movies,stills,leadFaces,portraitOf} from './scene.js?v=11';
 const assets=new Map(),swaps=new WeakMap();
 let active=null,previous=null,previousEcho=false,animations=[],revision=0;
 const reduced=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -24,9 +24,19 @@ export function prepare(id){
  for(const url of ['./media/'+hero+'.webp',locationArt(c),partner(c)])preload(url);
  if(id==='go'){preload('./media/bench.webp');preload(compactFace('smile'))}
 }
-function swap(img,url,fallback=''){
- if(swaps.get(img)?.url===url)return;
- if(img.getAttribute('src')===url&&img.complete&&img.naturalWidth)return;
+function swap(img,url,fallback='',opaque=false){
+ if(img.getAttribute('src')===url&&img.complete&&img.naturalWidth){
+  // A→B→A while B is still decoding makes A the current request again.
+  swaps.delete(img);return img
+ }
+ if(opaque){
+  // Match the old keyed image replacement while already under a curtain.
+  // Changing src on the old node can still paint its previous decoded bitmap.
+  swaps.delete(img);
+  const next=img.cloneNode(false);next.removeAttribute('src');
+  img.replaceWith(next);next.src=url;return next
+ }
+ if(swaps.get(img)?.url===url)return img;
  const ticket={url};swaps.set(img,ticket);
  const current=()=>img.isConnected&&swaps.get(img)===ticket;
  const apply=src=>{if(current()&&img.getAttribute('src')!==src)img.src=src};
@@ -41,7 +51,7 @@ function swap(img,url,fallback=''){
    }else swaps.delete(img)
   }
  };
- attempt(false);
+ attempt(false);return img
 }
 function reel(slot,key,rate){
  const old=slot.querySelector('video');
@@ -52,7 +62,7 @@ function reel(slot,key,rate){
   const file=movies[key];
   video=document.createElement('video');video.dataset.cg=key;
   video.className='reel background';video.autoplay=true;video.loop=true;
-  video.muted=true;video.defaultMuted=true;video.playsInline=true;video.controls=false;
+  video.muted=true;video.defaultMuted=true;video.volume=0;video.playsInline=true;video.controls=false;
   video.setAttribute('aria-hidden','true');video.disablePictureInPicture=true;
   video.poster='./media/'+file.poster+'.webp';
   for(const [ext,type] of [['mp4','video/mp4'],['webm','video/webm']]){
@@ -67,7 +77,17 @@ function reel(slot,key,rate){
  if(video.playbackRate!==value)video.playbackRate=value;
 }
 export function resumeMovie(){
- const video=active?.querySelector('video');if(video?.paused&&video.isConnected)video.play().catch(()=>{})
+ const video=active?.querySelector('.cgMedia:not(.outgoing) video');
+ if(video?.paused&&video.isConnected)video.play().catch(()=>{})
+}
+function discardCG(frame){
+ if(!frame)return;
+ frame.querySelector('video')?.pause();frame.remove()
+}
+function addCGFrame(viewport){
+ const frame=document.createElement('div');frame.className='cgMedia full';
+ frame.innerHTML='<img class="cgStill background" alt="">';
+ viewport.append(frame);return frame
 }
 // Keep CG framing on the decoded picture or video, never on a standing figure.
 const lenses={
@@ -80,9 +100,10 @@ const nap=ms=>new Promise(done=>setTimeout(done,ms));
 const stopping=()=>{revision++;for(const a of animations)a.cancel();animations=[]};
 export const stageBusy=()=>!!active?.classList.contains('transitioning');
 function runFX(container,p,paintArt,old,leavingCG){
+ const art=container.querySelector('.sceneArt'),fx=container.querySelector('.direction'),shade=container.querySelector('.curtain');
+ const previousZoom=Number(getComputedStyle(art).scale)||1;
  stopping();const cycle=revision;
  const isCurrent=()=>active===container&&revision===cycle;
- const art=container.querySelector('.sceneArt'),fx=container.querySelector('.direction'),shade=container.querySelector('.curtain');
  const effectsList=(p.fx||[]).slice(0,6);
  const duration=(q,fallback=550)=>Math.max(100,Math.min(4500,Number(q.ms)||fallback));
  const fades=effectsList.filter(q=>q.name==='fade_to_black'||q.name==='fade_from_black');
@@ -90,7 +111,7 @@ function runFX(container,p,paintArt,old,leavingCG){
  if(autoCut)fades.push({name:'fade_to_black',ms:340},{name:'fade_from_black',ms:420});
  container.classList.remove('transitioning');
  if(reduced()){
-  shade.style.opacity=p.black?'1':'0';paintArt(null);return
+  art.style.scale='1';shade.style.opacity=p.black?'1':'0';paintArt(null);return
  }
  const animate=(target,from,to,ms,style={})=>{
   const frames=Array.isArray(from)?from:[from,to];
@@ -104,7 +125,8 @@ function runFX(container,p,paintArt,old,leavingCG){
    let painted=false;
    let opacity=fades[0].name==='fade_from_black'||old?.black||old?.fullscreen?1:0;
    shade.style.opacity=String(opacity);
-   if(!old||fades[0].name==='fade_from_black'){paintArt(null);painted=true}
+   const draw=async opaque=>{await paintArt(null,opaque);painted=true};
+   if(!old||fades[0].name==='fade_from_black'){await draw(opacity===1);if(!isCurrent())return}
    for(const fade of fades){
     const target=fade.name==='fade_to_black'?1:0;
     const a=animate(shade,{opacity},{opacity:target},duration(fade),{fill:'forwards'});
@@ -112,29 +134,36 @@ function runFX(container,p,paintArt,old,leavingCG){
     shade.style.opacity=String(target);a.cancel();opacity=target;
     if(target===1&&!painted){
      // Swap under a fully opaque, separate curtain, even on a slow renderer.
-     await nap(leavingCG?120:15);if(!isCurrent())return;paintArt(null);painted=true;
+     await nap(leavingCG?120:15);if(!isCurrent())return;await draw(true);if(!isCurrent())return;
      if(fades.length>1)await nap(leavingCG?160:15);
      if(!isCurrent())return
     }
    }
-   if(!painted)paintArt(null);
+   if(!painted)await draw(false);
    shade.style.opacity=p.black?'1':'0';
   };
   curtainJob=showCuts();
  }else{
   shade.style.opacity=p.black?'1':'0';
-  const a=paintArt(animate);if(a)jobs.push(wait(a))
+  const a=paintArt(animate);if(a)jobs.push(typeof a.then==='function'?a:wait(a))
  }
  const playCues=()=>{
   const parts=[];
-  if(p.black||p.fullscreen)return parts;
+  if(p.black||p.fullscreen){art.style.scale='1';return parts}
+  // Old slow zoom is background camera motion, not a reading lock. Hold the
+  // frame on this line; drift back on the next. Individual scale composes
+  // with a shake/tilt rather than fighting its transform animation.
+  const zoom=effectsList.filter(q=>q.name==='slow_zoom').at(-1);
+  const start=zoom?1:previousZoom,end=zoom?Math.max(1.01,Math.min(1.35,Number(zoom.scale)||1.08)):1;
+  art.style.transformOrigin='50% 40%';art.style.scale=String(end);
+  if(Math.abs(start-end)>.002)animate(art,{scale:String(start)},{scale:String(end)},zoom?Math.max(600,Math.min(8000,Number(zoom.ms)||3400)):420);
   const later=(target,frames,ms)=>parts.push(wait(animate(target,frames,null,ms)));
   for(const cue of effectsList){
-   const {name}=cue;if(!effects.includes(name)||name==='fade_to_black'||name==='fade_from_black')continue;
+   const {name}=cue;if(!effects.includes(name)||name==='fade_to_black'||name==='fade_from_black'||name==='slow_zoom')continue;
    const ms=duration(cue),power=Math.min(1.5,Math.max(.5,Number(cue.power)||1));
    if(name==='screen_shake'){later(art,[0,-1,1,-.8,.6,-.3,0].map(n=>({transform:'scale(1.04) translateX('+n*5*power+'px)'})),ms);continue}
-   if(name==='slow_zoom'||name==='impact_zoom'||name==='pulse'){
-    const n=name==='slow_zoom'?Math.max(.01,Math.min(.35,(Number(cue.scale)||1.08)-1)):(name==='impact_zoom'?.14:.035)*power;
+   if(name==='impact_zoom'||name==='pulse'){
+    const n=(name==='impact_zoom'?.14:.035)*power;
     later(art,[{transform:'scale(1)'},{transform:'scale('+(1+n)+')',offset:name==='impact_zoom'?.15:.66},{transform:'scale(1)'}],ms);
     continue
    }
@@ -156,7 +185,7 @@ function runFX(container,p,paintArt,old,leavingCG){
 }
 export function leave(){
  stopping();
- active?.querySelector('video')?.pause();
+ active?.querySelectorAll('video').forEach(v=>v.pause());
  active=null;previous=null;previousEcho=false
 }
 function priorPortrait(s,c,otherwise){
@@ -178,7 +207,8 @@ export function paint(stage,s,v,html){
  const art=active.querySelector('.sceneArt'),ui=active.querySelector('.sceneUI');
  if(previous!==p||previousEcho!==echo){
   const slot=art.querySelector('.portraitSlot'),lead=slot.querySelector('.standingLead'),other=slot.querySelector('.standingOther');
-  const bg=art.querySelector('.sceneBackground'),cgViewport=art.querySelector('.cgViewport'),medium=cgViewport.firstElementChild,still=medium.querySelector('.cgStill');
+  const bg=art.querySelector('.sceneBackground'),cgViewport=art.querySelector('.cgViewport');
+  const medium=cgViewport.querySelector('.cgMedia:not(.outgoing)');
   const knownCG=Object.hasOwn(c.art,p.cg)?p.cg:'',dream=id==='dai'&&p.shot==='daydream';
   const cg=p.black||p.fullscreen?'':dream?'daydream':knownCG;
   const clip=Object.hasOwn(movies,cg)?cg:'';
@@ -196,33 +226,77 @@ export function paint(stage,s,v,html){
   if(shown==='other')preload(subject);
   if(poster)preload('./media/'+poster+'.webp');
   if(id==='dai'&&s.scene.actions.includes('一緒に店まで歩く'))preload('./media/booth.webp');
-  const switchImage=animate=>{
+  const switchImage=(animate,opaque=false)=>{
+   const expected=[];
+   const decode=img=>img.decode().then(()=>true,()=>false);
+   const place=(img,url,fallback='',needed=true)=>{
+    const next=swap(img,url,fallback,opaque);
+    if(opaque&&needed)expected.push(decode(next))
+   };
    active.classList.toggle('fullPage',!!p.fullscreen);
    art.className='sceneArt full '+id+(p.black?' stageBlack':'')+(p.fullscreen?' stageFullscreen':'');
    art.dataset.shot=dream?'daydream':before?p.shot:cg?'cg':'meeting';
    art.dataset.person=role;art.dataset.cg=cg;art.dataset.layout=shown?shown+'-only':'empty';
-   bg.hidden=!!(p.black||p.fullscreen||cg);
-   if(!bg.hidden)swap(bg,backdrop,'./media/bridge.webp');
+   // The scenery remains behind a CG, so CG entrances/decode delays cannot
+   // flash a bare stage. It is separately masked while black or full-screen.
+   bg.hidden=!!(p.black||p.fullscreen);
+   if(!bg.hidden)place(bg,backdrop,'./media/bridge.webp',!cg);
    slot.hidden=!shown;slot.dataset.role=shown;
    lead.hidden=shown!=='lead';lead.className='standingLead face-'+expression;
    other.hidden=shown!=='other';
-   if(!other.hidden)swap(other,subject,partner(c));
+   if(!other.hidden)place(other,subject,partner(c));
    cgViewport.hidden=!cg;
-   let cameraFrom;
+   cgViewport.querySelectorAll('.outgoing').forEach(discardCG);
+   let now=medium,cameraFrom,outgoing=null;
    if(animate&&cg&&oldCG===cg&&oldFocus!==focus){
-    const style=getComputedStyle(medium);
+    const style=getComputedStyle(now);
     cameraFrom={transform:style.transform,transformOrigin:style.transformOrigin}
    }
-   medium.dataset.focus=focus;medium.style.transform=lens[0]===1?'none':'scale('+lens[0]+')';
-   medium.style.transformOrigin=lens[1]+'% '+lens[2]+'%';
-   if(poster)swap(still,'./media/'+poster+'.webp');
-   reel(medium,clip,p.rate);
+   if(animate&&cg&&oldCG&&oldCG!==cg){
+    // Like the old reader: keep the old CG (and its playing video) opaque
+    // under the incoming one. Same-CG focus/rate never replaces its node.
+    outgoing=medium;outgoing.classList.add('outgoing');
+    now=addCGFrame(cgViewport)
+   }
+   // Advancing during a genuine slow-load fallback invalidates the earlier
+   // dissolve. Do not carry its transparent opening into the current line.
+   now.style.opacity='1';
+   now.dataset.focus=focus;now.style.transform=lens[0]===1?'none':'scale('+lens[0]+')';
+   now.style.transformOrigin=lens[1]+'% '+lens[2]+'%';
+   const still=now.querySelector('.cgStill'),url=poster?'./media/'+poster+'.webp':'';
+   if(url){
+    const target=swap(still,url,'',opaque||oldCG!==cg);
+    if(opaque)expected.push(decode(target))
+   }
+   reel(now,clip,p.rate);
+   if(opaque&&expected.length)return Promise.race([Promise.allSettled(expected),nap(450)]);
    if(!animate)return null;
    if(cameraFrom){
-    const style=getComputedStyle(medium);
-    return animate(medium,cameraFrom,{transform:style.transform,transformOrigin:style.transformOrigin},900)
+    const style=getComputedStyle(now);
+    return animate(now,cameraFrom,{transform:style.transform,transformOrigin:style.transformOrigin},900)
    }
-   if(cg&&oldCG!==cg)return animate(cgViewport,{opacity:0},{opacity:1},500);
+   if(cg&&oldCG!==cg){
+    const token=revision;
+    now.style.opacity='0';
+    const release=()=>discardCG(outgoing);
+    const ready=now.querySelector('.cgStill');
+    // Allow the poster to decode before revealing it, but never lock the
+    // reader indefinitely on a broken or slow connection.
+    const decoded=decode(ready);
+    const show=ok=>{
+     if(!now.isConnected||token!==revision){release();return}
+     now.style.opacity='1';
+     if(!ok){release();return}
+     const a=animate(now,{opacity:0},{opacity:1},500);
+     return a.finished.then(release,release)
+    };
+    return Promise.race([decoded.then(ok=>({ok})),nap(650).then(()=>null)]).then(result=>{
+     if(result)return show(result.ok);
+     // Unblock the player first on a slow network. The old CG still covers
+     // the screen until the current request decodes or the player leaves.
+     decoded.then(show).catch(release)
+    })
+   }
    if(shown&&oldRole!==shown)return animate(slot,{opacity:0},{opacity:1},160);
    return null
   };

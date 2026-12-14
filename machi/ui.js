@@ -1,5 +1,5 @@
-import {frame,profileLine} from './opening.js?v=10';
-import {cast,byId,tags} from './story.js?v=10';
+import {frame,profileLine} from './opening.js?v=11';
+import {cast,byId,tags} from './story.js?v=11';
 import {labelFor} from './gemini.js?v=8';
 import {paths} from './icons.js';
 

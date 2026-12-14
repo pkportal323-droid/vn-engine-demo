@@ -205,8 +205,8 @@ nav i{position:absolute;top:9px;left:calc(50% + 10px);border-radius:20px;width:1
 .app footer{box-shadow:0 -4px 12px #17233706;padding:15px 20px var(--bottom);background:white;text-align:center}
 .app footer small{display:block;margin-top:12px}
 /* Modal sheets */
-.veil{z-index:7;display:flex;align-items:flex-end;background:#0b193480;backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);animation:fade .18s ease-out}
-.sheet{max-height:calc(100% - var(--top));min-height:130px;display:flex;flex-direction:column;overflow:hidden;position:relative;background:white;width:100%;border-radius:27px 27px 0 0;animation:sheetUp .25s cubic-bezier(.15,.82,.22,1)}
+.veil{z-index:7;display:flex;align-items:flex-end;cursor:pointer;touch-action:manipulation;background:#0b193480;backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);animation:fade .18s ease-out}
+.sheet{max-height:calc(100% - var(--top));min-height:130px;cursor:auto;display:flex;flex-direction:column;overflow:hidden;position:relative;background:white;width:100%;border-radius:27px 27px 0 0;animation:sheetUp .25s cubic-bezier(.15,.82,.22,1)}
 .sheet:before{content:"";position:absolute;top:12px;left:calc(50% - 20px);width:40px;height:4px;border-radius:4px;background:#dadfe7}
 .sheet header{padding:30px 18px 14px 22px;gap:12px}
 .sheet header h3{flex:1}

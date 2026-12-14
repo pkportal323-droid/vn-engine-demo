@@ -70,7 +70,8 @@ test('単位なしの演出秒数とミリ秒、ズーム倍率は旧作の記�
  const {interpret,byId}=await import('../story.js');
  const fx=param=>interpret('[direction: slow_zoom, '+param+']\n表情が変わった。',byId.go).pages[0].fx[0];
  assert.equal(fx('duration: 2').ms,2000);assert.equal(fx('duration: 0.6s').ms,600);
- assert.equal(fx('duration: 600').ms,600);assert.equal(fx('duration: 450ms').ms,450);
+ assert.equal(fx('duration: 600').ms,600);assert.equal(fx('duration: 450ms').ms,600);
+ assert.equal(fx('').ms,3400);assert.equal(fx('duration: 12s').ms,8000);
  assert.equal(fx('scale: 1.23').scale,1.23);assert.equal(fx('zoom=4').scale,1.35);
 });
 

@@ -156,7 +156,8 @@ export class SceneReader{
    const name=m[1];if(!effects.includes(name))return false;
    const duration=m[2].match(/duration\s*[:=]\s*(\d+(?:\.\d+)?)\s*(ms|s)?/i);
    const seconds=duration&&(duration[2]?.toLowerCase()==='s'||(!duration[2]&&+duration[1]<=20));
-   const ms=duration?Math.min(4500,Math.max(100,+duration[1]*(seconds?1000:1))):name==='slow_zoom'?2800:550;
+   const zoomCue=name==='slow_zoom';
+   const ms=duration?Math.min(zoomCue?8000:4500,Math.max(zoomCue?600:100,+duration[1]*(seconds?1000:1))):zoomCue?3400:550;
    const zoom=m[2].match(/(?:scale|zoom)\s*[:=]\s*(\d+(?:\.\d+)?)/i);
    const scale=zoom?Math.max(1.01,Math.min(1.35,+zoom[1])):1.08;
    const strength=m[2].match(/(?:strength|intensity)\s*[:=]\s*(\w+)/i)?.[1];

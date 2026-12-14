@@ -1,8 +1,8 @@
 // Loaded only on an explicit ?debug=1 launch. No Web Storage, headers,
 // network calls, analytics, console output or automatic clipboard access.
-import {systemPrompt,postMessage,generationOptions} from './story.js?v=10';
+import {systemPrompt,postMessage,generationOptions} from './story.js?v=11';
 import {allowedModel,labelFor} from './gemini.js?v=8';
-import {esc,icon,btn,cta} from './ui.js?v=10';
+import {esc,icon,btn,cta} from './ui.js?v=11';
 
 const $=s=>document.querySelector(s);
 const sensitive=/^(?:authorization|x-goog-api-key|api[-_]?key|access[-_]?token|refresh[-_]?token|headers|secret|private[-_]?key|thoughtSignature)$/i;

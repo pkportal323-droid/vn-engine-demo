@@ -1,10 +1,10 @@
-import {frame,trialLine,prepareOpening,setOpeningArt} from './opening.js?v=10';
+import {frame,trialLine,prepareOpening,setOpeningArt} from './opening.js?v=11';
 import {createWriter,paceFrom} from './letters.js?v=10';
-import {defaultActions,savedVisual} from './scene.js?v=10';
-import {paint,leave,prepare,resumeMovie,stageBusy} from './stage.js?v=10';
-import {byId,tags,newStory,addLog,begin,enterEncounter,advanceDay,bookTurn,demoTurn,makePayload,SceneReader,draftLike,rewind,syncTurn,upgradeLog,cast} from './story.js?v=10';
+import {defaultActions,savedVisual} from './scene.js?v=11';
+import {paint,leave,prepare,resumeMovie,stageBusy} from './stage.js?v=11';
+import {byId,tags,newStory,addLog,begin,enterEncounter,advanceDay,bookTurn,demoTurn,makePayload,SceneReader,draftLike,rewind,syncTurn,upgradeLog,cast} from './story.js?v=11';
 import {defaults,labelFor,allowedModel,pacificDay,fetchModels,generate} from './gemini.js?v=8';
-import {esc,icon,btn,cta,line,storyLog,title,narrative,hub,profile,promise,play,refreshTags} from './ui.js?v=10';
+import {esc,icon,btn,cta,line,storyLog,title,narrative,hub,profile,promise,play,refreshTags} from './ui.js?v=11';
 
 const $=sel=>document.querySelector(sel);
 const stage=$('#stage'),sheets=$('#sheets'),note=$('#toast');
@@ -30,7 +30,7 @@ function put(k,o){
 }
 // No import, trace, special persistence or editor in a normal launch.
 const development=new URLSearchParams(location.search).get('debug')==='1';
-const lab=development?(await import('./debug.js?v=10')).createDebug({
+const lab=development?(await import('./debug.js?v=11')).createDebug({
  show,toast,getSettings:()=>({first:pref,selected:picks.slice(),model:v.model}),sensitiveValue:guard
 }):null;
 const devLink=()=>lab?line('dev:open','開発モード','tune','本文確認・プロンプト・設定コピー'):'';
@@ -142,6 +142,14 @@ function changed(){save();render()}
 function show(name,heading,body,glyph='',style='',goBack='close'){
  clearTimeout(clock);writer.pause(true);stage.inert=true;modal=name;
  sheets.innerHTML=`<div class="veil"><section role="dialog" aria-modal="true" aria-label="${esc(heading)}" class="sheet ${style}"><header>${glyph?`<i>${icon(glyph,23)}</i>`:''}<h3>${esc(heading)}</h3>${goBack?btn(goBack,icon('close'),'muted round','aria-label="閉じる"'):''}</header><div class="sheetBody scroll">${body}</div></section></div>`;
+ // The scrim itself is clickable, not just a delegated ancestor on touch WebKit.
+ const backdrop=sheets.firstElementChild;
+ backdrop.onclick=e=>{
+  if(e.target!==backdrop||!modal)return;
+  e.stopPropagation();
+  const started=press;press=null;
+  if(e.detail===0||!started||started.backdrop&&!started.moved&&!started.cancelled)cancel()
+ };
 }
 function dismiss(){
  if(busy){busy.abort();busy=null}
@@ -549,7 +557,7 @@ function dispatch(action){
   }
  }
 }
-let hold=0,startX=0,startY=0,ignoreRelease=false,press=null;
+let hold=0,ignoreRelease=false,press=null;
 function clearHold(){clearTimeout(hold);hold=0}
 document.addEventListener('pointerdown',e=>{
  if(e.button!==0||e.isPrimary===false)return;
@@ -557,10 +565,11 @@ document.addEventListener('pointerdown',e=>{
  // A new intentional press always starts clean. Only its own original target
  // can become a choice; no time/distance test blocks a following real tap.
  ignoreRelease=false;
- press={button:e.target.closest('button[data-a]'),locked:!modal&&changingScene()};
+ press={button:e.target.closest('button[data-a]'),locked:!modal&&changingScene(),
+  backdrop:e.target.matches('.veil'),reader:!!e.target.closest('[data-a=next],.storyWindow,.restoreUI'),
+  id:e.pointerId,x:e.clientX,y:e.clientY};
  if(press.locked||modal||v.hidden||v.writing||!['intro','morning','play'].includes(s?.phase))return;
  if(!e.target.closest('.openingView,.encounterView')||e.target.closest('.pickDock,.top'))return;
- startX=e.clientX;startY=e.clientY;
  const container=stage.firstElementChild;
  hold=setTimeout(()=>{
   if(!modal&&!document.hidden&&container.isConnected){
@@ -568,12 +577,20 @@ document.addEventListener('pointerdown',e=>{
   }
  },500)
 });
-document.addEventListener('pointermove',e=>{if(hold&&Math.hypot(e.clientX-startX,e.clientY-startY)>14)clearHold()});
+document.addEventListener('pointermove',e=>{
+ if(!press||e.pointerId!==press.id)return;
+ const distance=Math.hypot(e.clientX-press.x,e.clientY-press.y);
+ if(hold&&distance>14)clearHold();
+ if(distance>16)press.moved=true
+});
 document.addEventListener('pointerup',clearHold);
-document.addEventListener('pointercancel',()=>{clearHold();press=null});
+document.addEventListener('pointercancel',e=>{
+ clearHold();if(press?.id===e.pointerId)press.cancelled=true
+});
 document.addEventListener('click',e=>{
  const started=press;press=null;
  if(ignoreRelease&&e.detail!==0){ignoreRelease=false;return}
+ if(e.detail!==0&&(started?.cancelled||started?.reader&&started.moved))return;
  const b=e.target.closest('button[data-a]');
  if(!modal&&(changingScene()||e.detail!==0&&started?.locked)&&!['stop','log','hide','restoreUI'].includes(b?.dataset.a))return;
  if(e.detail!==0&&started&&b?.closest('.choices')&&started.button!==b)return;

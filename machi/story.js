@@ -1,5 +1,5 @@
-import {effects,movies,stills,defaultActions,leadFaces} from './scene.js?v=10';
-export {SceneReader,interpret} from './scene.js?v=10';
+import {effects,movies,stills,defaultActions,leadFaces} from './scene.js?v=11';
+export {SceneReader,interpret} from './scene.js?v=11';
 // machi — story model, kept independent of the UI, storage and network.
 // Actor ids, backgrounds, expressions, CGs and their regions are allowlists.
 export const tags = ['会社員','筋トレ','散歩','アウトドア','読書','珈琲','料理','犬好き','ランニング','写真','釣り','映画'];

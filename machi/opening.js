@@ -1,4 +1,4 @@
-import {commonIntro,morning} from './story.js?v=10';
+import {commonIntro,morning} from './story.js?v=11';
 export const legacyIntro=commonIntro;
 // A saved step from the original three-page opening keeps its original meaning.
 export const prologue=[
