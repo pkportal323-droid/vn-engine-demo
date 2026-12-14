@@ -305,6 +305,7 @@ nav i{position:absolute;top:9px;left:calc(50% + 10px);border-radius:20px;width:1
 }
 @container contacts (max-height:446px){
  .meetingList .sub{display:none}
+ .meetingList .sub.firstHint{display:block;font-size:12px;line-height:1.46;margin:1px 0 7px}
  .meetingList .meetingCount{margin-bottom:7px}
  .meetingList .cardList{gap:7px}
  .meetingList .card{padding:4px;min-height:78px}

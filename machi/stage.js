@@ -99,7 +99,7 @@ const lenses={
 const nap=ms=>new Promise(done=>setTimeout(done,ms));
 const stopping=()=>{revision++;for(const a of animations)a.cancel();animations=[]};
 export const stageBusy=()=>!!active?.classList.contains('transitioning');
-function runFX(container,p,paintArt,old,leavingCG){
+function runFX(container,p,paintArt,old,leavingCG,backdropChanged){
  const art=container.querySelector('.sceneArt'),fx=container.querySelector('.direction'),shade=container.querySelector('.curtain');
  const previousZoom=Number(getComputedStyle(art).scale)||1;
  stopping();const cycle=revision;
@@ -107,11 +107,11 @@ function runFX(container,p,paintArt,old,leavingCG){
  const effectsList=(p.fx||[]).slice(0,6);
  const duration=(q,fallback=550)=>Math.max(100,Math.min(4500,Number(q.ms)||fallback));
  const fades=effectsList.filter(q=>q.name==='fade_to_black'||q.name==='fade_from_black');
- const autoCut=!fades.length&&!!old&&!p.black&&(leavingCG||!!old.fullscreen!==!!p.fullscreen);
+ const autoCut=!fades.length&&!!old&&!p.black&&(leavingCG||backdropChanged||!!old.fullscreen!==!!p.fullscreen);
  if(autoCut)fades.push({name:'fade_to_black',ms:340},{name:'fade_from_black',ms:420});
  container.classList.remove('transitioning');
  if(reduced()){
-  art.style.scale='1';shade.style.opacity=p.black?'1':'0';paintArt(null);return
+  art.style.scale='1';shade.style.opacity=p.black?'1':'0';paintArt(null);return Promise.resolve()
  }
  const animate=(target,from,to,ms,style={})=>{
   const frames=Array.isArray(from)?from:[from,to];
@@ -180,8 +180,9 @@ function runFX(container,p,paintArt,old,leavingCG){
  else jobs.push(...playCues());
  if(jobs.length){
   container.classList.add('transitioning');
-  Promise.allSettled(jobs).then(()=>{if(isCurrent())container.classList.remove('transitioning')})
+  return Promise.allSettled(jobs).then(()=>{if(isCurrent())container.classList.remove('transitioning')})
  }
+ return Promise.resolve()
 }
 export function leave(){
  stopping();
@@ -204,7 +205,7 @@ export function paint(stage,s,v,html){
   active=stage.firstElementChild;active.dataset.id=id;
  }
  active.classList.toggle('noUI',!!v.hidden);
- const art=active.querySelector('.sceneArt'),ui=active.querySelector('.sceneUI');
+ const art=active.querySelector('.sceneArt'),ui=active.querySelector('.sceneUI');let ready=null;
  if(previous!==p||previousEcho!==echo){
   const slot=art.querySelector('.portraitSlot'),lead=slot.querySelector('.standingLead'),other=slot.querySelector('.standingOther');
   const bg=art.querySelector('.sceneBackground'),cgViewport=art.querySelector('.cgViewport');
@@ -221,6 +222,17 @@ export function paint(stage,s,v,html){
   const oldCG=art.dataset.cg||'',oldFocus=medium.dataset.focus,oldRole=slot.dataset.role||'';
   const expression=leadFaces.includes(p.leadEmotion)?p.leadEmotion:'neutral';
   const backdrop=id==='go'&&p.site===c.sites[1]?'./media/bench.webp':locationArt(c);
+  // The visible image, not the authored line or expression, defines a new setting.
+  const shot=p.black?'black':p.fullscreen?'full':cg?'cg:'+cg:'bg:'+backdrop;
+  const bgReady=image=>image?.complete&&image.naturalWidth>0&&image.getAttribute('src')===backdrop;
+  const deferred=art.dataset.deferredBackdrop===backdrop;
+  const recover=deferred&&previous!==p&&!cg&&!p.black&&!p.fullscreen&&bgReady(bg);
+  const keepFallback=deferred&&!recover;
+  if(!keepFallback)delete art.dataset.deferredBackdrop;
+  const oldShot=art.dataset.setting||'',cut=shot!==oldShot||recover;
+  const backdropChanged=cut&&oldShot.startsWith('bg:')&&shot.startsWith('bg:');
+  const scriptedCut=previous!==p&&(p.fx||[]).some(q=>q.name==='fade_to_black'||q.name==='fade_from_black');
+  art.dataset.setting=shot;
   const subject=id==='go'?compactFace(p.emotion):partner(c);
   if(!p.black&&!p.fullscreen)preload(backdrop);
   if(shown==='other')preload(subject);
@@ -234,13 +246,14 @@ export function paint(stage,s,v,html){
     if(opaque&&needed)expected.push(decode(next))
    };
    active.classList.toggle('fullPage',!!p.fullscreen);
-   art.className='sceneArt full '+id+(p.black?' stageBlack':'')+(p.fullscreen?' stageFullscreen':'');
+   art.className='sceneArt full '+id+(p.black?' stageBlack':'')+(p.fullscreen?' stageFullscreen':'')+
+    (keepFallback&&!cg&&!p.black&&!p.fullscreen?' backdropFallback':'');
    art.dataset.shot=dream?'daydream':before?p.shot:cg?'cg':'meeting';
    art.dataset.person=role;art.dataset.cg=cg;art.dataset.layout=shown?shown+'-only':'empty';
    // The scenery remains behind a CG, so CG entrances/decode delays cannot
    // flash a bare stage. It is separately masked while black or full-screen.
-   bg.hidden=!!(p.black||p.fullscreen);
-   if(!bg.hidden)place(bg,backdrop,'./media/bridge.webp',!cg);
+   bg.hidden=!!(p.black||p.fullscreen||keepFallback);
+   if(!p.black&&!p.fullscreen)place(bg,backdrop,'./media/bridge.webp',!cg&&!keepFallback);
    slot.hidden=!shown;slot.dataset.role=shown;
    lead.hidden=shown!=='lead';lead.className='standingLead face-'+expression;
    other.hidden=shown!=='other';
@@ -300,8 +313,30 @@ export function paint(stage,s,v,html){
    if(shown&&oldRole!==shown)return animate(slot,{opacity:0},{opacity:1},160);
    return null
   };
-  runFX(active,previous===p?{...p,fx:[]}:p,switchImage,previous,!!oldCG&&!cg);
+  const effectsDone=runFX(active,previous===p?{...p,fx:[]}:p,switchImage,previous,!!oldCG&&!cg,backdropChanged);
+  if(cut||scriptedCut){
+   const asset=poster?'./media/'+poster+'.webp':p.black||p.fullscreen?'':backdrop;
+   const picture=asset?Promise.race([preload(asset),nap(1050)]):null;
+   // Await the curtain and any already-started dissolve. Only asset loading
+   // is bounded; an authored visual transition still gets to finish first.
+   const token=revision;
+   ready=Promise.allSettled([effectsDone,picture]).then(async()=>{
+    if(!cg&&!p.black&&!p.fullscreen&&!keepFallback&&token===revision&&art.isConnected){
+     const image=art.querySelector('.sceneBackground');
+     if(!bgReady(image)&&image.getAttribute('src')===backdrop){
+      await Promise.race([image.decode().catch(()=>{}),nap(175)])
+     }
+     // If the connection is stalled, settle on the soft backdrop. A later
+     // successful decode is staged on the next page, never mid-sentence.
+     if(!bgReady(image)&&token===revision&&art.isConnected){
+      image.hidden=true;art.dataset.deferredBackdrop=backdrop;art.classList.add('backdropFallback')
+     }
+    }
+    const moving=art.querySelector('.cgMedia:not(.outgoing)')?.getAnimations()||[];
+    return Promise.allSettled(moving.map(animation=>animation.finished))
+   })
+  }
   previous=p;previousEcho=echo
  }
- ui.innerHTML=html;
+ ui.innerHTML=html;return ready;
 }

@@ -26,6 +26,10 @@
 .encounterView .curtain{z-index:2;background:#020308}
 .encounterView .sceneUI{z-index:3}
 .sceneArt.stageBlack,.sceneArt.stageFullscreen{background:#020308}
+.sceneArt.backdropFallback{
+ background:radial-gradient(ellipse at 74% 37%,#7c657b52,transparent 46%),
+  radial-gradient(ellipse at 18% 71%,#53647955,transparent 48%),linear-gradient(145deg,#101f34,#0b1220 76%)
+}
 .sceneArt .portraitSlot{
  --size:min(102cqw,73cqh);position:absolute;bottom:max(var(--bottom),calc(var(--textH) + var(--bottom) - 25px));
  width:var(--size);height:var(--size);transform:translateX(-50%);pointer-events:none;
@@ -51,4 +55,30 @@
 @container (max-height:410px){
  .sceneArt .portraitSlot{--size:min(58cqw,74cqh)}
  .arrivalWords{bottom:calc(var(--bottom) + 8cqh)}
+}
+
+/* See the new place or CG first. Restoring a menu/line does not replay this beat. */
+.encounterView .storyWindow,.openingView .dialog.narrative{transition:opacity .18s ease}
+.encounterView.sceneBeat :is(.storyWindow,.pickDock,.tinyModel),
+.openingView.sceneBeat :is(.dialog.narrative,.introBio){visibility:hidden;opacity:0;pointer-events:none}
+
+/* A brief, undated ellipsis before the authored establishing panel. */
+.travelTime{
+ position:absolute;inset:0;display:grid;place-content:center;isolation:isolate;overflow:hidden;
+ pointer-events:none;text-align:center;color:#e5e7f4;background:#080d18;
+ font:650 clamp(19px,5.65cqw,25px)/1.55 var(--serif);letter-spacing:.20em
+}
+.travelTime::before{
+ position:absolute;inset:-7%;content:"";z-index:-1;opacity:.29;
+ background:linear-gradient(90deg,#0b1123dd,transparent 43%,#0b1024c4),url(./media/walk.webp) 50% 55%/cover;
+ filter:saturate(.6) blur(2px)
+}
+.travelTime>span{display:grid;grid-template-columns:24px auto 24px;align-items:center;gap:15px}
+.travelTime>span::before,.travelTime>span::after{content:"";height:1px;background:#bcbad6;opacity:.64}
+.darkArrival.inTransit .arrivalWords{visibility:hidden}
+@media(prefers-reduced-motion:no-preference){
+ .travelTime{animation:travelIn .25s ease-out both}
+ .travelTime::before{animation:travelDrift 2.1s ease-out both}
+ @keyframes travelIn{from{opacity:0}to{opacity:1}}
+ @keyframes travelDrift{from{transform:translateX(4%) scale(1.06)}to{transform:translateX(-2%) scale(1.01)}}
 }

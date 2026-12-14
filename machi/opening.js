@@ -9,7 +9,7 @@ export const prologue=[
  {art:'diner',shot:'glance',who:'主人公',copy:'「……いいな、ああいうの」'},
  {art:'walk',shot:'street',copy:'この街に越して三週間。駅からの近道は覚えた。餃子のうまい店も見つけた。'},
  {art:'walk',shot:'street',copy:'でも、「今からどう？」って誘える男は、まだひとりもいない。'},
- {art:'walk',shot:'screen',copy:'川を渡る電車を一本、見送るあいだに。\nしばらく使っていなかったアプリを、スマホに入れ直した。'},
+ {art:'walk',shot:'screen',copy:'川を渡る電車を一本、見送った。\n「machi」を入れ直す。近くで会える男を探す、あのマッチングアプリだ。'},
  {art:'walk',shot:'screen',draft:true,copy:'「恋人募集中」と打った。しばらく眺めて、ひと文字ずつ消していく。\n「友だちから」と打つ。親指が止まる。これも消して、考え直した。'},
  {art:'walk',shot:'bio',bio:'餃子のうまい店、見つけました。\nひとりじゃ、ちょっと多くて。',who:'主人公',copy:'「……ほんとは二皿いけるけど」\n\nひとりで笑って、保存を押した。'}
 ];
@@ -41,8 +41,8 @@ export function frame(s){
  }
  if(s.opening===4&&s.day===1){
   lines[0]='コトン、とテーブルの上でスマホが鳴った。\nカーテンの向こうは、もう朝だ。';
-  lines[1]='寝ぼけたまま画面を覗く。昨夜のひとことに、もう反応が来ていた。';
-  lines[2]='「……さすがに朝から餃子は、ないよな」';
+  lines[1]='通知はmachiからだ。寝ぼけた目で画面を覗く。近くで会えそうな人が、何人か見つかったらしい。';
+  lines[2]='「……朝から餃子はないけど。まずは、どんな人か見てみよう」';
  }else{
   lines[2]=s.candidates.length?'「さて。今日はどんな人だろう」':'「……あの人、どうしてるかな」';
  }
@@ -69,19 +69,24 @@ export function setOpeningArt(slot,f){
  if(pending.get(slot)?.dataset.art===art)return;
  const img=new Image();img.className='openingStill';img.alt='';img.draggable=false;
  img.dataset.art=art;pending.set(slot,img);
- const show=()=>{
+ const show=(painted=art)=>{
   if(!slot.isConnected||pending.get(slot)!==img)return;
   pending.delete(slot);
   // Each still keeps its own camera. The outgoing close-up must never be
   // reframed as the incoming wide shot while the two are dissolving.
-  img.dataset.shot=slot.dataset.shot=slot.dataset.requested;
+  // A temporary morning image is not the requested evening background.
+  // Label it accurately so the next page can retry the same requested art.
+  img.dataset.art=painted;img.dataset.shot=slot.dataset.shot=painted===art?slot.dataset.requested:'room';
   slot.appendChild(img);img.getBoundingClientRect();img.classList.add('onAir');
   if(current){current.classList.remove('onAir');setTimeout(()=>current.remove(),480)}
+  return Promise.allSettled(img.getAnimations().filter(a=>a.transitionProperty==='opacity').map(a=>a.finished))
  };
  img.src='./media/'+art+'.webp';
- img.decode().then(show,()=>{
+ return img.decode().then(()=>show(),()=>{
   if(pending.get(slot)!==img)return;
   if(current||art==='morning'){pending.delete(slot);return}
-  img.src='./media/morning.webp';img.decode().then(show,()=>{})
+  img.src='./media/morning.webp';return img.decode().then(()=>show('morning'),()=>{
+   if(pending.get(slot)===img)pending.delete(slot)
+  })
  });
 }

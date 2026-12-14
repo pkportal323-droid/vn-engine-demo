@@ -1,4 +1,4 @@
-import {frame,profileLine} from './opening.js?v=11';
+import {frame,profileLine} from './opening.js?v=12';
 import {cast,byId,tags} from './story.js?v=11';
 import {labelFor} from './gemini.js?v=8';
 import {paths} from './icons.js';
@@ -49,7 +49,7 @@ export function narrative(s,auto,still=false){
  const name=f.who?`<b class="openingName">${esc(f.who)}</b>`:'';
  const message=f.notify?`<div class="notice"><div>${brand}<small>たった今</small></div><div><strong>${cards.length?'今朝のマッチングは '+cards.length+' 件です。':'今朝の新しいマッチングは０件です。'}</strong><span class="bunch">${cards.map(id=>portrait(id)).join('')}</span></div></div>`:'';
  const bio=f.bio||f.draft?`<div class="introBio ${f.draft?'composing':'written'}"><div>${brand}<b>ひとこと</b></div>${f.draft?(still?'<p class="draftRest"><span>恋人募集中</span> → <span>友だちから</span><br>どちらも書き直した。</p>':'<p data-trial aria-hidden="true"></p>'):'<p data-letters>'+esc(f.bio)+'</p>'}</div>`:'';
- const end=f.last&&!intro?'アプリを開く':'';
+ const end=f.last&&!intro?'machiを開く':'';
  const page=`${name}<p data-letters>${esc(f.copy)}</p><div class="arrowDown"><small>${end}</small>${icon('down',17)}</div>`;
  return `<div class="top"><span class="glass chapter">${chapter}</span><div class="glass tools">${hud.map(([id,label,title])=>btn(id,icon(id,17)+'<small>'+label+'</small>',id==='auto'&&auto?'on':'','aria-label="'+title+'"'+(id==='auto'?' aria-pressed="'+auto+'"':''))).join('')}</div></div>
  ${message}${bio}
@@ -94,8 +94,9 @@ const dayNum=s=>`<span class="day">${icon('sun',15)} ${s.day}日目・朝</span>
 export function hub(s,v){
  const chat=v.tab==='chat', gridView=v.tab==='grid', edit=v.tab==='own';
  const ids=chat?Object.keys(s.met).sort((a,b)=>s.met[b].last-s.met[a].last):s.candidates;
+ const first=!chat&&s.day===1;
  const list=`<div class="heading meetingCount"><h2>${chat?'チャット':'今朝のマッチング'}</h2><b class="count">${ids.length}${chat?'人':'件'}</b></div>
- <p class="sub">${chat?'連絡したい人を選んで、また会おう。':'気になる人をひとり選んで、プロフィールへ。'}</p>
+ <p class="sub${first?' firstHint':''}">${chat?'もう一度会いたい人を選ぼう。':first?'気になる人をタップ。<br>プロフィールで「会う」を選べます。':'気になる人をひとり選んで、プロフィールへ。'}</p>
  ${ids.length?`<div class="cardList">${ids.map(id=>card(byId[id],chat?s.met[id]:null)).join('')}</div>`:
  empty(chat?'まだ会った人がいません':'新しい出会いはありません',chat?'一度会うと、ここからまた誘えます。':'チャットから、前に会った人を誘えます。',chat?'chat':'meet')+btn(chat?'tab:match':'tab:chat',(chat?'今朝のマッチング':'チャット')+'を見る','link')}
  <div class="grow listGap"></div>
