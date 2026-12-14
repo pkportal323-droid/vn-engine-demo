@@ -1,4 +1,4 @@
-import {commonIntro,morning} from './story.js?v=11';
+import {commonIntro,morning} from './story.js?v=17';
 export const legacyIntro=commonIntro;
 // A saved step from the original three-page opening keeps its original meaning.
 export const prologue=[
@@ -39,14 +39,15 @@ export function frame(s){
  if(step===0&&Object.values(s.met||{}).some(v=>v?.last===s.day-1&&v.count>1)){
   return {art:'quiet',shot:'mirror',copy:lines[0],last:false,notify:false};
  }
- if(s.opening===4&&s.day===1){
+ if(s.opening===4&&s.day===1&&s.candidates.length){
   lines[0]='コトン、とテーブルの上でスマホが鳴った。\nカーテンの向こうは、もう朝だ。';
   lines[1]='通知はmachiからだ。寝ぼけた目で画面を覗く。近くで会えそうな人が、何人か見つかったらしい。';
   lines[2]='「……朝から餃子はないけど。まずは、どんな人か見てみよう」';
  }else{
   lines[2]=s.candidates.length?'「さて。今日はどんな人だろう」':'「……あの人、どうしてるかな」';
  }
- return {art:step===2?'sunrise':'morning',shot:['room','buzz','coffee'][step],who:step===2?'主人公':'',copy:lines[step],last:step===2,notify:step===1};
+ const notify=step===1&&s.candidates.length>0;
+ return {art:step===2?'sunrise':'morning',shot:step===2?'coffee':notify?'buzz':'room',who:step===2?'主人公':'',copy:lines[step],last:step===2,notify};
 }
 const assets=new Map();
 export function prepareOpening(){
@@ -58,15 +59,15 @@ export function prepareOpening(){
 }
 // Keep one painted image until its successor has decoded. Old requests may
 // finish out of order when holding skip or tapping ahead on a mobile network.
-const pending=new WeakMap();
-export function setOpeningArt(slot,f){
+const pending=new WeakMap(),deferred=new WeakMap();
+export function setOpeningArt(slot,f,page){
  const {art,shot}=f;
  const current=slot.querySelector('.onAir');
  slot.dataset.want=art;slot.dataset.requested=shot;
  if(current?.dataset.art===art){
   pending.delete(slot);slot.dataset.shot=shot;current.dataset.shot=shot;return
  }
- if(pending.get(slot)?.dataset.art===art)return;
+ if(deferred.get(slot)===page||pending.get(slot)?.dataset.art===art)return;
  const img=new Image();img.className='openingStill';img.alt='';img.draggable=false;
  img.dataset.art=art;pending.set(slot,img);
  const show=(painted=art)=>{
@@ -82,11 +83,17 @@ export function setOpeningArt(slot,f){
   return Promise.allSettled(img.getAnimations().filter(a=>a.transitionProperty==='opacity').map(a=>a.finished))
  };
  img.src='./media/'+art+'.webp';
- return img.decode().then(()=>show(),()=>{
-  if(pending.get(slot)!==img)return;
-  if(current||art==='morning'){pending.delete(slot);return}
-  img.src='./media/morning.webp';return img.decode().then(()=>show('morning'),()=>{
-   if(pending.get(slot)===img)pending.delete(slot)
-  })
+ const load=img.decode().then(()=>art,async()=>{
+  if(pending.get(slot)!==img||current||art==='morning')return '';
+  img.src='./media/morning.webp';return img.decode().then(()=>'morning',()=>'')
  });
+ // Once a page starts over the previous picture, a late decode cannot
+ // replace it. Keep the same page stable even when a toolbar rerenders it.
+ let deadline;
+ return Promise.race([load,new Promise(resolve=>{deadline=setTimeout(()=>resolve(''),1100)})]).then(painted=>{
+  clearTimeout(deadline);if(pending.get(slot)!==img)return;
+  if(painted!==art)deferred.set(slot,page);
+  if(painted)return show(painted);
+  pending.delete(slot)
+ })
 }

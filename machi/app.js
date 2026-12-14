@@ -1,16 +1,16 @@
-import {frame,trialLine,prepareOpening,setOpeningArt} from './opening.js?v=12';
+import {frame,trialLine,prepareOpening,setOpeningArt} from './opening.js?v=18';
 import {createWriter,paceFrom} from './letters.js?v=10';
 import {defaultActions,savedVisual} from './scene.js?v=11';
-import {paint,leave,prepare,resumeMovie,stageBusy} from './stage.js?v=12';
-import {byId,tags,newStory,addLog,begin,enterEncounter,advanceDay,bookTurn,demoTurn,makePayload,SceneReader,draftLike,rewind,syncTurn,upgradeLog,cast} from './story.js?v=11';
+import {paint,leave,prepare,resumeMovie,pauseMovies,stageBusy} from './stage.js?v=17';
+import {byId,tags,newStory,addLog,begin,enterEncounter,advanceDay,bookTurn,demoTurn,makePayload,SceneReader,draftLike,rewind,syncTurn,upgradeLog,cast} from './story.js?v=17';
 import {defaults,labelFor,allowedModel,pacificDay,fetchModels,generate} from './gemini.js?v=8';
-import {esc,icon,btn,cta,line,storyLog,title,narrative,hub,profile,promise,play,refreshTags} from './ui.js?v=12';
+import {esc,icon,btn,cta,line,storyLog,title,narrative,hub,profile,promise,play,refreshTags} from './ui.js?v=18';
 
 const $=sel=>document.querySelector(sel);
 const stage=$('#stage'),sheets=$('#sheets'),note=$('#toast');
 const prefix='machi.v3.',memory=new Map();
 let clock,toastTimer,modal='',busy=null,auto=false,s=null,apiKey='',known=defaults.slice();
-let settingPicks=[],settingFirst='',settingOrigin='',modeOrigin='',connectTarget='',command=null;
+let settingPicks=[],settingFirst='',settingOrigin='',modeOrigin='',connectTarget='',keySettings=null,privacySettings=null,command=null;
 let tabScroll=0,lastAction='',activeMode='demo',slotTarget='',onlineSlot=null;
 const v={tab:'match',filter:'all',localTags:[],detail:null,writing:false,draft:'',model:defaults[0],online:false};
 const guard=t=>typeof t==='string'&&(/(?:AIza[\w-]{29,}|AQ\.[a-z0-9_.-]{28,})/i.test(t)||(apiKey&&t.includes(apiKey)));
@@ -30,7 +30,7 @@ function put(k,o){
 }
 // No import, trace, special persistence or editor in a normal launch.
 const development=new URLSearchParams(location.search).get('debug')==='1';
-const lab=development?(await import('./debug.js?v=12')).createDebug({
+const lab=development?(await import('./debug.js?v=18')).createDebug({
  show,toast,getSettings:()=>({first:pref,selected:picks.slice(),model:v.model}),sensitiveValue:guard
 }):null;
 const devLink=()=>lab?line('dev:open','開発モード','tune','本文確認・プロンプト・設定コピー'):'';
@@ -41,7 +41,6 @@ const arrivalBusy=()=>!!stage.querySelector('.darkArrival.transitioning');
 let sceneTurn=null;
 const sceneSettling=()=>!!sceneTurn?.panel.isConnected;
 const changingScene=()=>stageBusy()||arrivalBusy()||sceneSettling();
-const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 // Count visible reading time rather than a timeout that expires in a hidden tab.
 function visibleBeat(ms,stillHere){
  return new Promise(resolve=>{
@@ -119,15 +118,15 @@ function render({alreadyRead=false}={}){
   if(!stage.querySelector('.openingView'))stage.innerHTML='<div class="novel full openingView"><div class="openingArt full"></div><div class="openingUI full"></div></div>';
   const panel=stage.firstElementChild;
   panel.classList.toggle('noUI',!!v.hidden);
-  const f=frame(s),art=panel.querySelector('.openingArt');
+  const f=frame(s),art=panel.querySelector('.openingArt'),page=s.phase+'-'+s.day+'-'+s.step;
   const notice=f.notify&&art.dataset.requested!=='buzz';
-  const picture=setOpeningArt(art,f);
-  if(picture||notice)followPicture(panel,picture?Promise.race([picture,wait(1450)]):null,reducedMotion.matches?345:590);
+  const picture=setOpeningArt(art,f,page);
+  if(picture||notice)followPicture(panel,picture,reducedMotion.matches?345:590);
   panel.querySelector('.openingUI').innerHTML=view;
   const card=panel.querySelector('[data-trial]');
   // The on-screen phone has its own readable tempo. It should not erase
   // a whole word between frames at the normal dialogue typing speed.
-  writer.bind(panel,s.phase+'-'+s.day+'-'+s.step,card&&pace?Math.min(11,pace):pace,card?visible=>{
+  writer.bind(panel,page,card&&pace?Math.min(11,pace):pace,card?visible=>{
    if(visible===f.copy){card.className='draftRest';card.textContent='恋人募集中 → 友だちから　（下書き）'}
    else{card.className='';card.textContent=trialLine(visible)}
   }:null,!!card);
@@ -170,6 +169,7 @@ function render({alreadyRead=false}={}){
 }
 function changed(){save();render()}
 function show(name,heading,body,glyph='',style='',goBack='close'){
+ if(busy&&modal!==name){busy.abort();busy=null}
  clearTimeout(clock);writer.pause(true);stage.inert=true;modal=name;
  sheets.innerHTML=`<div class="veil"><section role="dialog" aria-modal="true" aria-label="${esc(heading)}" class="sheet ${style}"><header>${glyph?`<i>${icon(glyph,23)}</i>`:''}<h3>${esc(heading)}</h3>${goBack?btn(goBack,icon('close'),'muted round','aria-label="閉じる"'):''}</header><div class="sheetBody scroll">${body}</div></section></div>`;
  // The scrim itself is clickable, not just a delegated ancestor on touch WebKit.
@@ -186,20 +186,28 @@ function dismiss(){
  modal='';sheets.innerHTML='';stage.inert=false;command=null;refresh();
 }
 function cancel(){
+ if(modal==='data'){
+  const back=privacySettings;privacySettings=null;
+  settings(back?.origin,back?.draft);return
+ }
+ if(modal==='askData'){command=null;data();return}
+ if(modal==='askSlot'){command=null;slots(slotTarget==='load');return}
  if(modal==='fork'){history();return}
+ if(modal==='key'&&keySettings){dismiss();returnSettings();return}
  const back=modal==='settings'?settingOrigin:modal==='key'?modeOrigin:'';
- dismiss();if(back==='models'&&s?.phase==='play')models();else if(back==='menu')menu();
+ if(modal==='key'&&connectTarget==='restore')onlineSlot=null;
+ dismiss();if(back==='load')slots(true);else if(back==='models'&&s?.phase==='play')models();else if(back==='menu')menu();
 }
-function ask(heading,text,label,callback,glyph='moon'){
- show('ask',heading,`<p class="blurb">${esc(text)}</p>${cta('accept',label)}${btn('close','戻る','cancel')}`,glyph);
+function ask(heading,text,label,callback,glyph='moon',name='ask'){
+ show(name,heading,`<p class="blurb">${esc(text)}</p>${cta('accept',label)}${btn('close','戻る','cancel')}`,glyph);
  command=callback;
 }
 function start(){
  dismiss();s=newStory();resetView();v.model=pref;
  prepareOpening();logPage();changed();
 }
-function restore(item){
- if(item.mode==='gemini'&&!apiKey){onlineSlot=item;keyPanel('restore');return}
+function restore(item,origin=''){
+ if(item.mode==='gemini'&&!apiKey){onlineSlot=item;keyPanel('restore',origin);return}
  if(item.mode==='demo'&&apiKey){lab?.clear();activeMode='demo';apiKey=''}
  dismiss();s=item.s;upgradeLog(s);resetView();v.model=picks.includes(item.model)?item.model:pref;
  activeMode=item.mode==='gemini'&&apiKey?'gemini':'demo';changed();
@@ -263,11 +271,11 @@ function selectSlot(n){
  const k='slot'+n,item=getSave(k);
  if(slotTarget==='load'){
   if(!item)return;
-  const run=()=>restore(item);
-  if(s)ask('ここから再開しますか？','今の自動セーブを、このデータで置き換えます。','ロードする',run,'save');else run();
+  const run=()=>restore(item,'load');
+  if(s)ask('ここから再開しますか？','今の自動セーブを、このデータで置き換えます。','ロードする',run,'save','askSlot');else run();
  }else{
   const run=()=>{const ok=put(k,snapshot());dismiss();if(ok)toast('スロット '+n+' に保存しました。')};
-  if(item)ask('上書きしますか？','このスロットの前のデータは消えます。','上書きする',run,'save');else run();
+  if(item)ask('上書きしますか？','このスロットの前のデータは消えます。','上書きする',run,'save','askSlot');else run();
  }
 }
 let returnToLog=0;
@@ -304,7 +312,8 @@ const url=(href,label)=>`<a href="${href}" rel="noopener noreferrer" target="_bl
 const legal=url('https://ai.google.dev/gemini-api/terms?hl=ja','利用条件とデータの扱い');
 const privacy=`<div class="privacy">18歳以上対象のフィクションです。実在の人の個人情報や機密は入力しないでください。無料枠では、内容がサービス改善や人による確認に使われる場合があります。利用料金は設定によります。<br>${legal}</div>`;
 function keyPanel(target='switch',origin=''){
- connectTarget=target;modeOrigin=origin;if(target==='start'||target==='restore')prepareOpening();
+ connectTarget=target;modeOrigin=origin;keySettings=target==='settings'?settingsDraft():null;
+ if(target==='start'||target==='restore')prepareOpening();
  const launch=target==='start'||target==='restore';
  const primary=apiKey?'接続中のキーで'+(launch?'始める':'続ける'):'接続を確認して'+(launch?'始める':'使う');
  show('key',launch?'プレイ前の設定':'Gemini API の設定',`<h2>Gemini API キーの入力</h2>
@@ -321,12 +330,16 @@ function activeModels(ids){
  if(!kept.length)kept=[ids[0]];
  picks=kept;pref=picks.includes(pref)?pref:picks[0];if(!picks.includes(v.model))v.model=pref;
 }
+function returnSettings(){
+ const draft=keySettings;keySettings=null;
+ if(settings(modeOrigin,draft))toast('利用できないモデルを候補から外しました。');
+}
 function completeKey(){
  const dest=connectTarget;dismiss();
  if(dest==='start'){start();return}
  if(dest==='restore'){const item=onlineSlot;onlineSlot=null;restore({...item,mode:activeMode});return}
  save();render();
- if(dest==='settings')settings(modeOrigin);
+ if(dest==='settings')returnSettings();
  else if(apiKey&&s?.phase==='play')models();else toast(apiKey?'接続しました。生成するモデルを選べます。':'キーを使わない体験版です。');
 }
 const faults={
@@ -348,7 +361,10 @@ async function connect(reload=false){
  try{
   const ids=await fetchModels(key,fetch,job.signal);if(busy!==job)return;
   if(input)input.value='';if(apiKey&&apiKey!==key)lab?.clear();apiKey=key;activeMode='gemini';activeModels(ids);busy=null;
-  if(reload){settings(settingOrigin);toast('モデル一覧を更新しました。')}else completeKey();
+  if(reload){
+   const removed=settings(settingOrigin,settingsDraft());
+   toast(removed?'一覧を更新し、利用できないモデルを候補から外しました。':'モデル一覧を更新しました。');
+  }else completeKey();
  }catch(e){
   if(busy!==job)return;
   busy=null;control.disabled=false;control.innerHTML=old;err.textContent=(faults[e.code]||faults.network)[1];
@@ -361,10 +377,16 @@ function models(){
  show('models','次の生成に使うモデル',apiKey?`<p class="sub">切り替えても、入力中の文は残ります。</p><div class="selectList">${options}</div>${hint}${line('settings','表示するモデルの設定','tune')}`:
  `<h2>体験版でプレイ中</h2><p class="blurb">決まった場面とキーワードで分岐します。Gemini に接続すると、ここから先の物語を自分の言葉で動かせます。</p>${cta('key','Gemini API に接続')}${btn('close','体験版で続ける','cancel')}`,'');
 }
-function settings(origin=''){
- settingOrigin=origin;settingPicks=picks.slice();settingFirst=pref;
+function settingsDraft(){
+ return {picks:settingPicks.slice(),first:settingFirst,pace:Number($('#pace').value),query:$('#search').value,scroll:$('.sheetBody').scrollTop};
+}
+function settings(origin='',draft=null){
+ settingOrigin=origin;
+ const compatible=draft?.picks.filter(id=>known.includes(id));
+ settingPicks=compatible?.length?compatible:picks.slice();
+ settingFirst=settingPicks.includes(draft?.first)?draft.first:settingPicks.includes(pref)?pref:settingPicks[0];
  const rates=[10,20,30,40,50,60,70,80,90,100,0];
- const speed=rates.map(x=>'<option value="'+x+'"'+(x===pace?' selected':'')+'>'+(x?(x===40?'標準　':'')+x+'字 / 秒':'一括表示')+'</option>').join('');
+ const speed=rates.map(x=>'<option value="'+x+'"'+(x===(draft?.pace??pace)?' selected':'')+'>'+(x?(x===40?'標準　':'')+x+'字 / 秒':'一括表示')+'</option>').join('');
  show('settings','設定',devLink()+`<div class="paceRow"><label for="pace">文字送り</label><select id="pace">${speed}</select></div>
  <p class="sub paceHint">タップでそのページを一括表示。長押しで絵だけを表示し、もう一度タップすると戻ります。</p><hr>
  <h2>生成モデルの設定</h2><p class="sub">プレイ中に切り替えたいモデルを選びます。</p>
@@ -376,7 +398,10 @@ function settings(origin=''){
  ${cta('apply','この内容で保存','yes')}<hr>
  ${s?line('save','セーブ・ロード','save'):line('load','セーブから再開','save')}
  ${line('data','データとプライバシー','shield')}`,'gear','tall');
+ if(draft)$('#search').value=draft.query;
  drawModels();
+ if(draft)$('.sheetBody').scrollTop=draft.scroll;
+ return !!draft&&compatible.length<draft.picks.length;
 }
 function drawModels(){
  const q=$('#search').value.toLowerCase().trim(),list=$('.modelList');
@@ -398,12 +423,13 @@ function toggleModel(id){
  drawModels()
 }
 function data(){
+ if(modal==='settings')privacySettings={origin:settingOrigin,draft:settingsDraft()};
  show('data','データとプライバシー',`<p class="blurb">${lab?'開発モードはこのタブのメモリだけで動作します。再読込すると初期状態に戻ります。':'このブラウザに進行状況・自由入力を含む物語・設定・送信数を保存します。'}端末を共用している場合はご注意ください。ゲームのプレイヤー同士でやり取りする機能はありません。</p>
  <p class="blurb">生成は個人の動作確認用です。入力したキーはブラウザのメモリだけで保持し、Google の公式 API に直接送ります。体験版は Gemini を使用しません。</p>${privacy}
- ${btn('erase',lab?'このタブの開発データを消去':'このゲームの全データを消去','outline danger')}${btn('settings','設定に戻る','cancel')}`,'mark');
+ ${btn('erase',lab?'このタブの開発データを消去':'このゲームの全データを消去','outline danger')}${btn('close','設定に戻る','cancel')}`,'mark');
 }
 function clearData(){
- apiKey='';activeMode='demo';s=null;onlineSlot=null;resetView();memory.clear();lab?.reset();
+ privacySettings=null;apiKey='';activeMode='demo';s=null;onlineSlot=null;resetView();memory.clear();lab?.reset();
  if(!development)try{for(const n of ['auto','slot1','slot2','slot3','counts','prefs'])localStorage.removeItem(prefix+n)}catch{}
  picks=known=defaults.slice();v.model=pref=defaults[0];pace=paceFrom(undefined,reducedMotion.matches);dismiss();render();toast('このゲームのデータを消去しました。');
 }
@@ -450,6 +476,10 @@ function redo(i){
  try{branch=rewind(s,i)}catch{toast('この行動の直前の情報が残っていません。');return}
  dismiss();act(action,branch,i)
 }
+function restoreChoiceScroll(offset){
+ const choices=$('.choiceList');
+ if(choices&&offset!=null)choices.scrollTop=offset
+}
 async function act(action,source=s,fork=-1){
  if(busy||flow||changingScene()||source?.phase!=='play'||source.scene.cursor!==source.scene.pages.length-1||!action?.trim())return;
  if(guard(action)){toast('API キーを行動欄には入力しないでください。');return}
@@ -462,7 +492,8 @@ async function act(action,source=s,fork=-1){
  if(guard(JSON.stringify(payload))){toast('本文や設定にキーを含めないでください。');return}
  const job=new AbortController(),model=v.model,trace=lab?.begin(model,payload);
  const stats=daily();stats.sent[model]=(stats.sent[model]||0)+1;put('counts',stats);
- const state=flow={job,source,sent:payload.contents.at(-2),raw:'',accepted:false,advance:false,wasWriting:v.writing};
+ const choiceScroll=source===s&&fork<0&&!v.writing?$('.choiceList')?.scrollTop:undefined;
+ const state=flow={job,source,sent:payload.contents.at(-2),raw:'',accepted:false,advance:false,wasWriting:v.writing,choiceScroll};
  v.pending=true;v.writing=false;render();
  const scene=source.scene;
  const reader=state.reader=new SceneReader(byId[scene.id],savedVisual(byId[scene.id],scene),(p,t)=>{
@@ -516,6 +547,7 @@ async function act(action,source=s,fork=-1){
   // A failed or cancelled request has not replaced the original page.
   // Keep its completed cursor and restore the open composer with the draft.
   v.writing=state.wasWriting;render({alreadyRead:source===s});
+  if(source===s)restoreChoiceScroll(state.choiceScroll);
   if(fork>=0){editPast(fork,choice);toast(fault==='cancel'?'元の展開を残しました。':(faults[fault]||faults.format)[0]);return}
   if(fault==='cancel'){toast('生成を止めました。');return}
   if(modal)dismiss();errorPanel(faults[fault]?fault:'format')
@@ -545,7 +577,7 @@ function write(text=v.draft){
 function dispatch(action){
  clearTimeout(toastTimer);note.classList.remove('show');
  const [key,value]=action.split(':'),n=Number(value);
- if(busy&&!['close','offline'].includes(key))return;
+ if(busy&&!['close','offline'].includes(key)&&!(modal==='settings'&&key==='setup'))return;
  if(flow&&!['stop','close','next','hide','restoreUI','log','dev'].includes(key))return;
  if(!modal&&changingScene()&&['next','arrive','choose','write','send'].includes(key))return;
  switch(key){
@@ -588,7 +620,15 @@ function dispatch(action){
   }
   case 'person':tabScroll=$('.hubBody').scrollTop;v.detail=value;render();break;
   case 'back':v.detail=null;render();$('.hubBody').scrollTop=tabScroll;break;
-  case 'like':draftLike(s,value);changed();toast(s.likes.includes(value)?'いいねしました。':'いいねを取り消しました。');break;
+  case 'like':{
+   const scroll=$('.profile')?.scrollTop,action='like:'+value;
+   const focused=document.activeElement?.dataset.a===action;
+   draftLike(s,value);changed();
+   const profile=$('.profile');
+   if(profile&&scroll!=null)profile.scrollTop=scroll;
+   if(focused)stage.querySelector('button[data-a="'+action+'"]')?.focus({preventScroll:true});
+   toast(s.likes.includes(value)?'いいねしました。':'いいねを取り消しました。');break
+  }
   case 'meet':prepare(value);begin(s,value);v.detail=null;changed();break;
   case 'arrive':if(!writer.reveal())arrive();break;
   case 'finish':finish();break;
@@ -599,10 +639,16 @@ function dispatch(action){
   case 'retry':dismiss();act(lastAction);break;
   case 'rewrite':write(lastAction);break;
   case 'models':models();break;
-  case 'model':v.model=picks[n];dismiss();save();if(v.writing)write();else render();break;
+  case 'model':{
+   const choiceScroll=$('.choiceList')?.scrollTop;
+   v.model=picks[n];dismiss();save();
+   if(v.writing)write();
+   else{render();restoreChoiceScroll(choiceScroll)}
+   break
+  }
   case 'settings':settings(['models','menu'].includes(modal)?modal:'');break;
   case 'data':data();break;
-  case 'erase':ask('すべてのデータを消去しますか？','自動・手動のセーブ、設定、履歴が消え、元に戻せません。','消去する',clearData,'mark');break;
+  case 'erase':ask('すべてのデータを消去しますか？','自動・手動のセーブ、設定、履歴が消え、元に戻せません。','消去する',clearData,'mark','askData');break;
   case 'key':keyPanel('switch',modal==='models'?'models':'');break;
   case 'setup':keyPanel('settings',settingOrigin);break;
   case 'refresh':connect(true);break;
@@ -684,7 +730,12 @@ function viewport(){
 }
 window.visualViewport?.addEventListener('resize',viewport);window.visualViewport?.addEventListener('scroll',viewport);
 window.addEventListener('resize',viewport);window.addEventListener('pageshow',viewport);
-document.addEventListener('visibilitychange',()=>{if(document.hidden){clearHold();clearTimeout(clock);writer.pause(true);if($('#secret'))$('#secret').type='password'}else refresh()});
-window.addEventListener('pagehide',()=>{parkFlow();if(lab){lab.reset();memory.clear();sheets.innerHTML=''}if($('#secret'))$('#secret').value='';apiKey='';if(busy){busy.abort();busy=null}});
+document.addEventListener('visibilitychange',()=>{
+ if(document.hidden){
+  clearHold();clearTimeout(clock);writer.pause(true);pauseMovies();
+  if($('#secret'))$('#secret').type='password'
+ }else{refresh();resumeMovie()}
+});
+window.addEventListener('pagehide',()=>{pauseMovies();parkFlow();if(lab){lab.reset();memory.clear();sheets.innerHTML=''}if($('#secret'))$('#secret').value='';apiKey='';if(busy){busy.abort();busy=null}});
 window.addEventListener('pageshow',e=>{if(e.persisted){if(lab){location.reload();return}dismiss();if(!apiKey&&activeMode==='gemini'){render();keyPanel('switch')}}});
 viewport();render();

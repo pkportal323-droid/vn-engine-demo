@@ -72,12 +72,20 @@ const present={
  yu:'古書店の灯りは、もう外の夕暮れより明るい。軒先の棚から、古い紙の匂いが流れてくる。',
  sei:'ドアの隙間に珈琲の匂いが残っている。店の奥で、カップをそっと重ねる音がした。'
 };
+const returnPresent={
+ go:'橋の継ぎ目を車が踏む音を聞きながら、前に剛志が立っていた橋脚のほうを見た。',
+ dai:'この前は水面ばかり見て歩いた石畳を、今日は向こうから来る人の顔を見ながら歩いた。',
+ haru:'桜並木の入口で、前は気にも留めなかった靴音に、つい顔を上げた。',
+ shu:'丸い灯りを見上げるまでもなく、あの木の扉の前で足が止まった。',
+ yu:'古書店の軒先で立ち止まると、本の背より先に、棚の向こうをのぞき込んでいた。',
+ sei:'珈琲の匂いで店の前まで来たとわかって、前より軽くドアを押した。'
+};
 function encounterPages(c,again,nickname=''){
  const id=c.id,mood=again&&id==='go'?'smile':'neutral';
  const beforeActor={portrait:'',hidden:true,leadHidden:true,leadPosition:'left',position:'right'};
  const facing={shot:'meeting',leadPosition:'left',position:'right'};
  const out=[
-  page(c,present[id],'',mood,{...beforeActor,shot:'establish',fx:[{name:'fade_from_black',ms:560}]}),
+  page(c,(again?returnPresent:present)[id],'',mood,{...beforeActor,shot:'establish',fx:[{name:'fade_from_black',ms:560}]}),
   page(c,again?(nickname?'「'+nickname+'」\n':'')+c.returnVisit:c.meet,'',mood,{...beforeActor,shot:'notice'})
  ];
  if(!again)out.push(page(c,c.aside,'主人公',mood,{...facing,portrait:'lead',leadVisible:true,kind:'thought',leadEmotion:c.reaction}));

@@ -1,5 +1,5 @@
-import {frame,profileLine} from './opening.js?v=12';
-import {cast,byId,tags} from './story.js?v=11';
+import {frame,profileLine} from './opening.js?v=18';
+import {cast,byId,tags} from './story.js?v=17';
 import {labelFor} from './gemini.js?v=8';
 import {paths} from './icons.js';
 
@@ -47,7 +47,7 @@ export function narrative(s,auto,still=false){
  const hud=[['log','LOG','履歴'],['save','SAVE','セーブ'],['auto','AUTO','自動送り'],['double','SKIP','アプリまでスキップ'],['menu','MENU','メニュー']];
  const chapter=intro?'序章':s.day+'日目・朝';
  const name=f.who?`<b class="openingName">${esc(f.who)}</b>`:'';
- const message=f.notify?`<div class="notice"><div>${brand}<small>たった今</small></div><div><strong>${cards.length?'今朝のマッチングは '+cards.length+' 件です。':'今朝の新しいマッチングは０件です。'}</strong><span class="bunch">${cards.map(id=>portrait(id)).join('')}</span></div></div>`:'';
+ const message=f.notify?`<div class="notice"><div>${brand}<small>たった今</small></div><div><strong>今朝のマッチングは ${cards.length} 件です。</strong><span class="bunch">${cards.map(id=>portrait(id)).join('')}</span></div></div>`:'';
  const bio=f.bio||f.draft?`<div class="introBio ${f.draft?'composing':'written'}"><div>${brand}<b>ひとこと</b></div>${f.draft?(still?'<p class="draftRest"><span>恋人募集中</span> → <span>友だちから</span><br>どちらも書き直した。</p>':'<p data-trial aria-hidden="true"></p>'):'<p data-letters>'+esc(f.bio)+'</p>'}</div>`:'';
  const end=f.last&&!intro?'machiを開く':'';
  const page=`${name}<p data-letters>${esc(f.copy)}</p><div class="arrowDown"><small>${end}</small>${icon('down',17)}</div>`;
@@ -96,7 +96,7 @@ export function hub(s,v){
  const ids=chat?Object.keys(s.met).sort((a,b)=>s.met[b].last-s.met[a].last):s.candidates;
  const first=!chat&&s.day===1;
  const list=`<div class="heading meetingCount"><h2>${chat?'チャット':'今朝のマッチング'}</h2><b class="count">${ids.length}${chat?'人':'件'}</b></div>
- <p class="sub${first?' firstHint':''}">${chat?'もう一度会いたい人を選ぼう。':first?'気になる人をタップ。<br>プロフィールで「会う」を選べます。':'気になる人をひとり選んで、プロフィールへ。'}</p>
+ ${ids.length?`<p class="sub${first?' firstHint':''}">${chat?'もう一度会いたい人を選ぼう。':first?'気になる人をタップ。<br>プロフィールで「会う」を選べます。':'気になる人をひとり選んで、プロフィールへ。'}</p>`:''}
  ${ids.length?`<div class="cardList">${ids.map(id=>card(byId[id],chat?s.met[id]:null)).join('')}</div>`:
  empty(chat?'まだ会った人がいません':'新しい出会いはありません',chat?'一度会うと、ここからまた誘えます。':'チャットから、前に会った人を誘えます。',chat?'chat':'meet')+btn(chat?'tab:match':'tab:chat',(chat?'今朝のマッチング':'チャット')+'を見る','link')}
  <div class="grow listGap"></div>
@@ -131,7 +131,7 @@ export function play(s,v){
  const mark=who?`<span class="speakerTag">${who}${suffix?'<small>'+suffix+'</small>':''}</span>`:'';
  const label=({'gemini-flash-lite-latest':'Lite','gemini-3.5-flash-lite':'3.5 Lite','gemini-3.8-flash':'3.8 Flash','gemini-4-hydrogen':'Hydrogen'})[v.model]||pretty(v.model);
  const model=btn('models',icon('tune',13)+'<span>'+(v.online?label:'体験版')+'</span>'+icon('down',11),'tinyModel','aria-label="生成モデルを選ぶ"');
- const picks=`<div class="choices">${sc.actions.map((a,i)=>btn('choose:'+i,`<i>${i+1}</i><span>${esc(a)}</span>`+icon('next',16),'choice')).join('')}${btn('write',icon('pen',17)+'自分で書く','choice ownText')}</div>`;
+ const picks=`<div class="choices"><div class="choiceList scroll">${sc.actions.map((a,i)=>btn('choose:'+i,`<i>${i+1}</i><span>${esc(a)}</span>`+icon('next',16),'choice')).join('')}</div>${btn('write',icon('pen',17)+'自分で書く','choice ownText')}</div>`;
  const write=`<div class="compose"><textarea maxlength="500" rows="2" enterkeyhint="enter" aria-label="自分の言葉で行動を入力" placeholder="台詞や行動を書く…">${esc(v.draft)}</textarea>${btn('send',icon('send',22),'submit','aria-label="送信"'+(v.draft.trim()?'':' disabled'))}</div><div class="composeFoot">${btn('choices',icon('back',16)+'選択肢に戻る')}<span id="length">${v.draft.length} / 500</span></div>`;
  const actionPanel=ready?`<div class="pickDock scroll ${v.writing?'writing':''}">${v.writing?write:picks}</div>`:'';
  const inline=v.pending?btn('stop',`<i></i><span>生成中</span>${icon('close',14)}`,'inlineWait','aria-label="生成を中止"'):'';

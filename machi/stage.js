@@ -1,6 +1,6 @@
-import {byId} from './story.js?v=11';
+import {byId} from './story.js?v=17';
 import {effects,movies,stills,leadFaces,portraitOf} from './scene.js?v=11';
-const assets=new Map(),swaps=new WeakMap();
+const assets=new Map(),swaps=new WeakMap(),deferredCG=new WeakMap();
 let active=null,previous=null,previousEcho=false,animations=[],revision=0;
 const reduced=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
 function preload(url){
@@ -61,7 +61,7 @@ function reel(slot,key,rate){
  if(!video){
   const file=movies[key];
   video=document.createElement('video');video.dataset.cg=key;
-  video.className='reel background';video.autoplay=true;video.loop=true;
+  video.className='reel background';video.autoplay=!document.hidden;video.loop=true;
   video.muted=true;video.defaultMuted=true;video.volume=0;video.playsInline=true;video.controls=false;
   video.setAttribute('aria-hidden','true');video.disablePictureInPicture=true;
   video.poster='./media/'+file.poster+'.webp';
@@ -71,13 +71,19 @@ function reel(slot,key,rate){
   slot.appendChild(video);
   video.addEventListener('error',()=>{video.hidden=true});
   video.addEventListener('playing',()=>{video.hidden=false});
-  video.play().catch(()=>{video.hidden=true})
+  if(!document.hidden)video.play().catch(()=>{video.hidden=true})
  }
  const value=Number.isFinite(rate)?Math.max(.25,Math.min(rate,3)):1;
  if(video.playbackRate!==value)video.playbackRate=value;
 }
+export function pauseMovies(){
+ active?.querySelectorAll('video').forEach(video=>video.pause())
+}
 export function resumeMovie(){
- const video=active?.querySelector('.cgMedia:not(.outgoing) video');
+ if(document.hidden)return;
+ const frame=active?.querySelector('.cgMedia:not(.outgoing)');
+ if(!frame||deferredCG.has(frame))return;
+ const video=frame.querySelector('video');
  if(video?.paused&&video.isConnected)video.play().catch(()=>{})
 }
 function discardCG(frame){
@@ -96,6 +102,7 @@ const lenses={
  doorway:{face:[1.5,61,21]},book:{face:[1.47,56,18],book:[1.62,34,69]},
  roast:{face:[1.47,60,24]},riverside:{lamp:[1.45,100,12]}
 };
+const paintedMovie=video=>!!video&&!video.hidden&&video.readyState>=2;
 const nap=ms=>new Promise(done=>setTimeout(done,ms));
 const stopping=()=>{revision++;for(const a of animations)a.cancel();animations=[]};
 export const stageBusy=()=>!!active?.classList.contains('transitioning');
@@ -111,7 +118,7 @@ function runFX(container,p,paintArt,old,leavingCG,backdropChanged){
  if(autoCut)fades.push({name:'fade_to_black',ms:340},{name:'fade_from_black',ms:420});
  container.classList.remove('transitioning');
  if(reduced()){
-  art.style.scale='1';shade.style.opacity=p.black?'1':'0';paintArt(null);return Promise.resolve()
+  art.style.scale='1';shade.style.opacity=p.black?'1':'0';return Promise.resolve(paintArt(null))
  }
  const animate=(target,from,to,ms,style={})=>{
   const frames=Array.isArray(from)?from:[from,to];
@@ -186,8 +193,7 @@ function runFX(container,p,paintArt,old,leavingCG,backdropChanged){
 }
 export function leave(){
  stopping();
- active?.querySelectorAll('video').forEach(v=>v.pause());
- active=null;previous=null;previousEcho=false
+ pauseMovies();active=null;previous=null;previousEcho=false
 }
 function priorPortrait(s,c,otherwise){
  for(let i=s.scene.cursor-1;i>=0;i--){
@@ -220,16 +226,20 @@ export function paint(stage,s,v,html){
   const role=before?'':echo?'lead':portraitOf(c,p,priorPortrait(s,c,art.dataset.person??'other'));
   const shown=p.black||p.fullscreen||cg||before||role==='lead'&&p.leadHidden&&!echo||role==='other'&&p.hidden?'':role;
   const oldCG=art.dataset.cg||'',oldFocus=medium.dataset.focus,oldRole=slot.dataset.role||'';
+  const page={scene:s.scene,cursor:s.scene.cursor},waiting=cg&&cg===oldCG?deferredCG.get(medium):null;
+  const canShowCG=()=>!!medium.querySelector('img')?.naturalWidth||paintedMovie(medium.querySelector('video'));
+  const recoverCG=!!waiting&&(waiting.scene!==page.scene||waiting.cursor!==page.cursor)&&canShowCG();
+  const keepCG=waiting&&!recoverCG;
   const expression=leadFaces.includes(p.leadEmotion)?p.leadEmotion:'neutral';
   const backdrop=id==='go'&&p.site===c.sites[1]?'./media/bench.webp':locationArt(c);
   // The visible image, not the authored line or expression, defines a new setting.
   const shot=p.black?'black':p.fullscreen?'full':cg?'cg:'+cg:'bg:'+backdrop;
   const bgReady=image=>image?.complete&&image.naturalWidth>0&&image.getAttribute('src')===backdrop;
   const deferred=art.dataset.deferredBackdrop===backdrop;
-  const recover=deferred&&previous!==p&&!cg&&!p.black&&!p.fullscreen&&bgReady(bg);
+  const recover=deferred&&previous!==p&&!p.black&&!p.fullscreen&&bgReady(bg)&&(!cg||oldCG!==cg||keepCG);
   const keepFallback=deferred&&!recover;
   if(!keepFallback)delete art.dataset.deferredBackdrop;
-  const oldShot=art.dataset.setting||'',cut=shot!==oldShot||recover;
+  const oldShot=art.dataset.setting||'',cut=shot!==oldShot||recover||recoverCG;
   const backdropChanged=cut&&oldShot.startsWith('bg:')&&shot.startsWith('bg:');
   const scriptedCut=previous!==p&&(p.fx||[]).some(q=>q.name==='fade_to_black'||q.name==='fade_from_black');
   art.dataset.setting=shot;
@@ -247,7 +257,7 @@ export function paint(stage,s,v,html){
    };
    active.classList.toggle('fullPage',!!p.fullscreen);
    art.className='sceneArt full '+id+(p.black?' stageBlack':'')+(p.fullscreen?' stageFullscreen':'')+
-    (keepFallback&&!cg&&!p.black&&!p.fullscreen?' backdropFallback':'');
+    (keepFallback&&!p.black&&!p.fullscreen?' backdropFallback':'');
    art.dataset.shot=dream?'daydream':before?p.shot:cg?'cg':'meeting';
    art.dataset.person=role;art.dataset.cg=cg;art.dataset.layout=shown?shown+'-only':'empty';
    // The scenery remains behind a CG, so CG entrances/decode delays cannot
@@ -261,7 +271,7 @@ export function paint(stage,s,v,html){
    cgViewport.hidden=!cg;
    cgViewport.querySelectorAll('.outgoing').forEach(discardCG);
    let now=medium,cameraFrom,outgoing=null;
-   if(animate&&cg&&oldCG===cg&&oldFocus!==focus){
+   if(animate&&cg&&oldCG===cg&&!waiting&&oldFocus!==focus){
     const style=getComputedStyle(now);
     cameraFrom={transform:style.transform,transformOrigin:style.transformOrigin}
    }
@@ -271,44 +281,34 @@ export function paint(stage,s,v,html){
     outgoing=medium;outgoing.classList.add('outgoing');
     now=addCGFrame(cgViewport)
    }
-   // Advancing during a genuine slow-load fallback invalidates the earlier
-   // dissolve. Do not carry its transparent opening into the current line.
-   now.style.opacity='1';
+   // A delayed CG stays behind the usable backdrop. Only a new page
+   // may turn a successfully decoded late asset into a visible cut.
+   now.style.opacity=keepCG?'0':'1';
+   if(keepCG)deferredCG.set(now,page);else deferredCG.delete(now);
    now.dataset.focus=focus;now.style.transform=lens[0]===1?'none':'scale('+lens[0]+')';
    now.style.transformOrigin=lens[1]+'% '+lens[2]+'%';
-   const still=now.querySelector('.cgStill'),url=poster?'./media/'+poster+'.webp':'';
-   if(url){
-    const target=swap(still,url,'',opaque||oldCG!==cg);
-    if(opaque)expected.push(decode(target))
-   }
+   let still=now.querySelector('.cgStill');
+   if(poster)still=swap(still,'./media/'+poster+'.webp','',opaque||oldCG!==cg);
    reel(now,clip,p.rate);
+   if(cg&&(oldCG!==cg||recoverCG)){
+    const token=revision,video=now.querySelector('video'),delay=opaque?450:650;
+    now.style.opacity='0';
+    const deadline=nap(delay).then(()=>paintedMovie(video));
+    const decoded=decode(still).then(ok=>ok||!video?ok:deadline);
+    const release=()=>discardCG(outgoing);
+    return Promise.race([decoded,deadline]).then(ok=>{
+     if(!now.isConnected||token!==revision){release();return}
+     if(!ok){deferredCG.set(now,page);video?.pause();release();return}
+     deferredCG.delete(now);now.style.opacity='1';resumeMovie();
+     if(!animate){release();return}
+     return animate(now,{opacity:0},{opacity:1},500).finished.then(release,release)
+    })
+   }
    if(opaque&&expected.length)return Promise.race([Promise.allSettled(expected),nap(450)]);
    if(!animate)return null;
    if(cameraFrom){
     const style=getComputedStyle(now);
     return animate(now,cameraFrom,{transform:style.transform,transformOrigin:style.transformOrigin},900)
-   }
-   if(cg&&oldCG!==cg){
-    const token=revision;
-    now.style.opacity='0';
-    const release=()=>discardCG(outgoing);
-    const ready=now.querySelector('.cgStill');
-    // Allow the poster to decode before revealing it, but never lock the
-    // reader indefinitely on a broken or slow connection.
-    const decoded=decode(ready);
-    const show=ok=>{
-     if(!now.isConnected||token!==revision){release();return}
-     now.style.opacity='1';
-     if(!ok){release();return}
-     const a=animate(now,{opacity:0},{opacity:1},500);
-     return a.finished.then(release,release)
-    };
-    return Promise.race([decoded.then(ok=>({ok})),nap(650).then(()=>null)]).then(result=>{
-     if(result)return show(result.ok);
-     // Unblock the player first on a slow network. The old CG still covers
-     // the screen until the current request decodes or the player leaves.
-     decoded.then(show).catch(release)
-    })
    }
    if(shown&&oldRole!==shown)return animate(slot,{opacity:0},{opacity:1},160);
    return null
@@ -321,7 +321,8 @@ export function paint(stage,s,v,html){
    // is bounded; an authored visual transition still gets to finish first.
    const token=revision;
    ready=Promise.allSettled([effectsDone,picture]).then(async()=>{
-    if(!cg&&!p.black&&!p.fullscreen&&!keepFallback&&token===revision&&art.isConnected){
+    const cgFrame=art.querySelector('.cgMedia:not(.outgoing)');
+    if((!cg||deferredCG.has(cgFrame))&&!p.black&&!p.fullscreen&&!keepFallback&&token===revision&&art.isConnected){
      const image=art.querySelector('.sceneBackground');
      if(!bgReady(image)&&image.getAttribute('src')===backdrop){
       await Promise.race([image.decode().catch(()=>{}),nap(175)])
