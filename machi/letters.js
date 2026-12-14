@@ -75,11 +75,18 @@ export function createWriter(onComplete){
   id=0;if(paused||!current||done())return;
   const s=current;
   if(!s.el.isConnected){reset();return}
-  s.pos=Math.max(s.pos,positionAt(s.plan,t-s.start));
+  let pos=positionAt(s.plan,t-s.start);
+  if(s.steady&&pos>s.pos){
+   // The on-screen phone is an action to watch, not just prose to catch up.
+   // Defer later keystrokes after a dropped frame instead of jumping over them.
+   const glyph=s.plan.find(g=>g.end>s.pos);
+   if(glyph&&pos>glyph.end){pos=glyph.end;s.start=t-glyph.at}
+  }
+  s.pos=Math.max(s.pos,pos);
   paint();if(done())onComplete();else id=requestAnimationFrame(tick)
  }
  function reset(){stop();current?.root.classList.remove('spelling');current=null}
- function bind(root,token,cps,sync){
+ function bind(root,token,cps,sync,steady=false){
   const nodes=Array.from(root?.querySelectorAll('[data-letters]')||[]),el=nodes[0];
   if(!el){reset();return}
   const text=nodes.map(node=>node.textContent).join(''),old=current;
@@ -102,7 +109,7 @@ export function createWriter(onComplete){
    }
    return part
   });
-  const t=now();current={el,root,parts,sync,token,plan,text,pos,rate:cps,start:t-elapsed,frozen:t};
+  const t=now();current={el,root,parts,sync,steady,token,plan,text,pos,rate:cps,start:t-elapsed,frozen:t};
   paint(true);if(!paused&&!done())id=requestAnimationFrame(tick)
  }
  function pause(value){

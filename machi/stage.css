@@ -10,12 +10,8 @@
 @keyframes reply{0%,55%{opacity:0;transform:translateY(5px)}100%{opacity:1;transform:none}}
 .encounterView{--textH:clamp(202px,27%,229px);--storySize:clamp(14.2px,3.99cqw,16.6px);--sides:3%;background:#14243e}
 .encounterView:after{display:none}
-.encounterView .sceneArt>img{animation:none}
-.encounterView .actor{transition:transform .3s ease,left .28s ease,top .28s ease,width .28s ease}
-.sceneArt.go.pos-left>.actor{left:33%}.sceneArt.go.pos-right>.actor{left:67%}
 .sceneArt .reel{object-fit:cover;object-position:center;pointer-events:none;transition:transform .36s ease}
 .sceneArt .reel[hidden],.sceneArt img[hidden]{display:none}
-.sceneArt.go.focus-lamp>.reel{object-position:right center;transform-origin:100% 12%;transform:scale(1.45)}
 .direction,.curtain{pointer-events:none;opacity:0;background:black}
 .cue-flash{background:#fff}.cue-vignette{background:radial-gradient(ellipse,transparent 24%,#061327e6 92%)}
 .cue-letterbox{background:linear-gradient(black 10%,transparent 10% 90%,black 90%)}

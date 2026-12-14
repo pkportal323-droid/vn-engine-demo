@@ -1,10 +1,10 @@
-import {frame,trialLine,prepareOpening,setOpeningArt} from './opening.js?v=8';
-import {createWriter,paceFrom} from './letters.js?v=8';
-import {defaultActions} from './scene.js?v=8';
-import {paint,leave,prepare,resumeMovie} from './stage.js?v=8';
-import {byId,tags,newStory,addLog,begin,enterEncounter,advanceDay,bookTurn,demoTurn,makePayload,SceneReader,draftLike,rewind,syncTurn,upgradeLog,cast} from './story.js?v=8';
+import {frame,trialLine,prepareOpening,setOpeningArt} from './opening.js?v=10';
+import {createWriter,paceFrom} from './letters.js?v=10';
+import {defaultActions,savedVisual} from './scene.js?v=10';
+import {paint,leave,prepare,resumeMovie,stageBusy} from './stage.js?v=10';
+import {byId,tags,newStory,addLog,begin,enterEncounter,advanceDay,bookTurn,demoTurn,makePayload,SceneReader,draftLike,rewind,syncTurn,upgradeLog,cast} from './story.js?v=10';
 import {defaults,labelFor,allowedModel,pacificDay,fetchModels,generate} from './gemini.js?v=8';
-import {esc,icon,btn,cta,line,storyLog,title,narrative,hub,profile,promise,play,refreshTags} from './ui.js?v=8';
+import {esc,icon,btn,cta,line,storyLog,title,narrative,hub,profile,promise,play,refreshTags} from './ui.js?v=10';
 
 const $=sel=>document.querySelector(sel);
 const stage=$('#stage'),sheets=$('#sheets'),note=$('#toast');
@@ -30,13 +30,15 @@ function put(k,o){
 }
 // No import, trace, special persistence or editor in a normal launch.
 const development=new URLSearchParams(location.search).get('debug')==='1';
-const lab=development?(await import('./debug.js?v=8')).createDebug({
+const lab=development?(await import('./debug.js?v=10')).createDebug({
  show,toast,getSettings:()=>({first:pref,selected:picks.slice(),model:v.model}),sensitiveValue:guard
 }):null;
 const devLink=()=>lab?line('dev:open','開発モード','tune','本文確認・プロンプト・設定コピー'):'';
 const initial=read('prefs',{});
 const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
 const writer=createWriter(refresh);
+const arrivalBusy=()=>!!stage.querySelector('.darkArrival.transitioning');
+const changingScene=()=>stageBusy()||arrivalBusy();
 let pace=paceFrom(initial.pace,initial.pace===undefined&&reducedMotion.matches);
 let picks=cleanIds(initial.picks);if(!picks.length)picks=defaults.slice();
 let pref=picks.includes(initial.first)?initial.first:picks[0];
@@ -58,13 +60,13 @@ function getSave(k='auto'){
 }
 function save(){if(s)return put('auto',snapshot())}
 function resetView(){
- lastReadTap=null;draftCursor=null;writer.reset();
+ press=null;draftCursor=null;writer.reset();
  auto=false;v.tab='match';v.detail=null;v.filter='all';v.localTags=s?.tags.slice()||[];
  v.hidden=false;v.pending=false;v.draft='';v.writing=false;tabScroll=0;lastAction='';
 }
 function refresh(){
  clearTimeout(clock);
- const paused=!!(busy||modal||document.hidden||v.hidden);
+ const paused=!!(busy||modal||document.hidden||v.hidden||arrivalBusy());
  writer.pause(paused);
  if(paused||!writer.done())return;
  if(s?.phase==='promise')clock=setTimeout(arrive,pace?2450:3300);
@@ -77,7 +79,7 @@ function render({alreadyRead=false}={}){
  const opening=s?.phase==='intro'||s?.phase==='morning';
  const arriving=s?.phase==='hub'&&!!stage.querySelector('.openingView');
  const departing=s?.phase==='promise'&&!reducedMotion.matches&&stage.firstElementChild?.matches('.app')?stage.firstElementChild:null;
- const view=!s?title(getSave()?.s):s.phase==='hub'?(v.detail?profile(s,v.detail):hub(s,v)):s.phase==='promise'?promise(s):s.phase==='play'?play(s,v):narrative(s,auto);
+ const view=!s?title(getSave()?.s):s.phase==='hub'?(v.detail?profile(s,v.detail):hub(s,v)):s.phase==='promise'?promise(s):s.phase==='play'?play(s,v):narrative(s,auto,!pace);
  if(s?.phase==='play'){
   paint(stage,s,v,view);
   if(v.writing)restoreCursor();
@@ -93,7 +95,12 @@ function render({alreadyRead=false}={}){
   setOpeningArt(panel.querySelector('.openingArt'),f);
   panel.querySelector('.openingUI').innerHTML=view;
   const card=panel.querySelector('[data-trial]');
-  writer.bind(panel,s.phase+'-'+s.day+'-'+s.step,pace,card?visible=>card.textContent=trialLine(visible):null);
+  // The on-screen phone has its own readable tempo. It should not erase
+  // a whole word between frames at the normal dialogue typing speed.
+  writer.bind(panel,s.phase+'-'+s.day+'-'+s.step,card&&pace?Math.min(11,pace):pace,card?visible=>{
+   if(visible===f.copy){card.className='draftRest';card.textContent='恋人募集中 → 友だちから　（下書き）'}
+   else{card.className='';card.textContent=trialLine(visible)}
+  }:null,!!card);
  }else{
   writer.reset();
   if(departing){
@@ -101,10 +108,19 @@ function render({alreadyRead=false}={}){
    departing.inert=true;departing.setAttribute('aria-hidden','true');
    departing.classList.add('departingProfile');
    stage.insertAdjacentHTML('afterbegin',view);
-   stage.firstElementChild.classList.add('fromProfile');
+   const arrival=stage.firstElementChild;
+   arrival.classList.add('fromProfile');
    const dissolve=departing.getAnimations?.().find(a=>a.animationName==='profileToDark');
+   const ink=arrival.querySelector('.arrivalWords').getAnimations?.().find(a=>a.animationName==='arrivalInDark');
    const discard=()=>departing.remove();
-   if(dissolve)dissolve.finished.then(discard,discard);else discard()
+   if(dissolve)dissolve.finished.then(discard,discard);else discard();
+   const moving=[dissolve,ink].filter(Boolean);
+   if(moving.length){
+    arrival.classList.add('transitioning');
+    Promise.allSettled(moving.map(a=>a.finished)).then(()=>{
+     arrival.classList.remove('transitioning');if(arrival.isConnected)refresh()
+    })
+   }
   }else stage.innerHTML=view;
   if(arriving)stage.firstElementChild.classList.add('arriving');
   if(s?.phase==='promise')writer.bind(stage.firstElementChild,s.scene,pace);
@@ -170,9 +186,9 @@ function stepStory(){
  }else return;
  logPage();
 }
-function next(){if(v.hidden){dispatch('restoreUI');return}if(writer.reveal())return;if(flow&&(!flow.accepted||s.scene.cursor===s.scene.pages.length-1)){flow.advance=flow.accepted;return}stepStory();changed()}
+function next(){if(changingScene())return;if(v.hidden){dispatch('restoreUI');return}if(writer.reveal())return;if(flow&&(!flow.accepted||s.scene.cursor===s.scene.pages.length-1)){flow.advance=flow.accepted;return}stepStory();changed()}
 function arrive(){
- if(!enterEncounter(s))return;
+ if(arrivalBusy()||!enterEncounter(s))return;
  logPage();changed();
 }
 function finish(){
@@ -366,6 +382,7 @@ function editPast(i,edited){
  show('fork','行動を編集',html,'pen','fork');
 }
 function redo(i){
+ if(changingScene())return;
  const action=$('#forkText')?.value.trim();
  if(!action||guard(action)){toast('行動を入力してください。');return}
  const model=$('#forkModel')?.value;
@@ -375,7 +392,7 @@ function redo(i){
  dismiss();act(action,branch,i)
 }
 async function act(action,source=s,fork=-1){
- if(busy||flow||source?.phase!=='play'||source.scene.cursor!==source.scene.pages.length-1||!action?.trim())return;
+ if(busy||flow||changingScene()||source?.phase!=='play'||source.scene.cursor!==source.scene.pages.length-1||!action?.trim())return;
  if(guard(action)){toast('API キーを行動欄には入力しないでください。');return}
  lastAction=action.trim();const choice=lastAction;
  if(activeMode==='demo'){
@@ -389,7 +406,7 @@ async function act(action,source=s,fork=-1){
  const state=flow={job,source,sent:payload.contents.at(-2),raw:'',accepted:false,advance:false,wasWriting:v.writing};
  v.pending=true;v.writing=false;render();
  const scene=source.scene;
- const reader=state.reader=new SceneReader(byId[scene.id],scene.visual||scene.pages.at(-1),(p,t)=>{
+ const reader=state.reader=new SceneReader(byId[scene.id],savedVisual(byId[scene.id],scene),(p,t)=>{
   if(flow!==state||job.signal.aborted)return;
   if(guard(p.text))throw Error('format');
   if(!state.accepted){
@@ -463,6 +480,7 @@ function dispatch(action){
  const [key,value]=action.split(':'),n=Number(value);
  if(busy&&!['close','offline'].includes(key))return;
  if(flow&&!['stop','close','next','hide','restoreUI','log','dev'].includes(key))return;
+ if(!modal&&changingScene()&&['next','arrive','choose','write','send'].includes(key))return;
  switch(key){
   case 'close':cancel();break;
   case 'accept':{const cb=command;dismiss();cb?.();break}
@@ -531,14 +549,16 @@ function dispatch(action){
   }
  }
 }
-let hold=0,startX=0,startY=0,ignoreRelease=false;
+let hold=0,startX=0,startY=0,ignoreRelease=false,press=null;
 function clearHold(){clearTimeout(hold);hold=0}
 document.addEventListener('pointerdown',e=>{
+ if(e.button!==0||e.isPrimary===false)return;
  clearHold();
- // Suppress only the click synthesized by lifting the held finger. A real new
- // press always restores the artwork, even if it comes immediately afterwards.
+ // A new intentional press always starts clean. Only its own original target
+ // can become a choice; no time/distance test blocks a following real tap.
  ignoreRelease=false;
- if(e.button!==0||!e.isPrimary||modal||v.hidden||v.writing||!['intro','morning','play'].includes(s?.phase))return;
+ press={button:e.target.closest('button[data-a]'),locked:!modal&&changingScene()};
+ if(press.locked||modal||v.hidden||v.writing||!['intro','morning','play'].includes(s?.phase))return;
  if(!e.target.closest('.openingView,.encounterView')||e.target.closest('.pickDock,.top'))return;
  startX=e.clientX;startY=e.clientY;
  const container=stage.firstElementChild;
@@ -549,31 +569,17 @@ document.addEventListener('pointerdown',e=>{
  },500)
 });
 document.addEventListener('pointermove',e=>{if(hold&&Math.hypot(e.clientX-startX,e.clientY-startY)>14)clearHold()});
-for(const name of ['pointerup','pointercancel'])document.addEventListener(name,clearHold);
-// The same area first reveals a line and then becomes a choice. A burst
-// of taps there is still reading; don't let it start an unintended request.
-// Moving to a different button or using a keyboard is an immediate choice.
-let lastReadTap;
-function readingBurst(e){
- const before=lastReadTap;lastReadTap=null;
- if(modal||s?.phase!=='play'||!e.detail)return false;
- const here={at:e.timeStamp,x:e.clientX,y:e.clientY,scene:s.scene};
- if(e.target.closest('.touchNext,.storyText')){
-  if(activeMode==='gemini'||!writer.done())lastReadTap=here;
-  return false
- }
- if(!before||before.scene!==s.scene||!e.target.closest('.choices button'))return false;
- if(here.at-before.at>=270||Math.hypot(here.x-before.x,here.y-before.y)>26)return false;
- lastReadTap=here;
- return true;
-}
+document.addEventListener('pointerup',clearHold);
+document.addEventListener('pointercancel',()=>{clearHold();press=null});
 document.addEventListener('click',e=>{
+ const started=press;press=null;
  if(ignoreRelease&&e.detail!==0){ignoreRelease=false;return}
- if(readingBurst(e))return;
+ const b=e.target.closest('button[data-a]');
+ if(!modal&&(changingScene()||e.detail!==0&&started?.locked)&&!['stop','log','hide','restoreUI'].includes(b?.dataset.a))return;
+ if(e.detail!==0&&started&&b?.closest('.choices')&&started.button!==b)return;
  if(!modal&&e.target.closest('.storyWindow')&&writer.reveal())return;
  if(!modal&&e.target.closest('[data-advance]')){dispatch('next');return}
  if(!modal&&s?.phase==='play')resumeMovie();
- const b=e.target.closest('button[data-a]');
  if(!b||b.disabled||!b.isConnected||(modal&&stage.contains(b)))return;
  dispatch(b.dataset.a);
 });
@@ -589,7 +595,7 @@ document.addEventListener('keydown',e=>{
  if(e.isComposing||e.keyCode===229)return;
  if(!modal&&e.key==='Enter'&&(e.metaKey||e.ctrlKey)&&e.target.matches('#stage textarea')){e.preventDefault();if(v.draft.trim()&&!e.repeat)dispatch('send');return}
  if(e.key==='Escape'){if(modal)cancel();else if(v.hidden)dispatch('restoreUI');else if(flow)dispatch('stop');else if(v.writing)dispatch('choices');else if(v.detail)dispatch('back');else if(s)menu();return}
- if(!modal&&!e.repeat&&['Enter',' '].includes(e.key)&&!e.target.closest('button, input, textarea, select, a')&&$('.touchNext')){e.preventDefault();next()}
+ if(!modal&&!e.repeat&&['Enter',' '].includes(e.key)&&!e.target.closest('button, input, textarea, select, a')&&($('.touchNext')||e.target.closest('.storyText[role=button]'))){e.preventDefault();next()}
 });
 function viewport(){
  const vv=window.visualViewport,r=document.documentElement.style;

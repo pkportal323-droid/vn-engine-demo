@@ -63,7 +63,8 @@ test('主人公と相手の表情・表示状態・位置を独立させる。�
  assert.equal(t.visual.leadEmotion,'flustered');
  const s=newStory();s.phase='hub';begin(s,'dai');
  const system=makePayload(s,'続ける').systemInstruction.parts[0].text;
- assert.ok(system.includes('chara_show: 主人公'));assert.ok(system.includes('chara_show: 大輔, position: right, expression: neutral'));
+ assert.ok(system.includes('話者ひとり'));assert.ok(system.includes('主人公は左、相手は右'));
+ assert.doesNotMatch(system,/position: left|position: right/u);
 });
 test('単位なしの演出秒数とミリ秒、ズーム倍率は旧作の記法でも読める',async()=>{
  const {interpret,byId}=await import('../story.js');
@@ -82,9 +83,9 @@ test('6人の導入は場所→姿に気付く→主人公の反応→相手。�
   const [place,see,think,say]=s.scene.pages;
   assert.equal(place.shot,'establish');assert.equal(place.leadHidden&&place.hidden,true);
   assert.equal(see.shot,'notice');assert.equal(see.speaker,'');arrivals.add(see.text);
-  assert.equal(think.shot,'duet');assert.equal(think.speaker,'主人公');assert.equal(think.kind,'thought');
+  assert.equal(think.shot,'meeting');assert.equal(think.portrait,'lead');assert.equal(think.speaker,'主人公');assert.equal(think.kind,'thought');
   assert.ok(['neutral','smile','embarrassed','flustered','serious','angry'].includes(think.leadEmotion));asides.add(think.text);
-  assert.equal(say.speaker,c.name);assert.equal(say.text,c.hi);assert.equal(say.shot,'duet');assert.deepEqual(s.scene.actions,c.open);
+  assert.equal(say.speaker,c.name);assert.equal(say.text,c.hi);assert.equal(say.shot,'meeting');assert.equal(say.portrait,'other');assert.deepEqual(s.scene.actions,c.open);
   assert.doesNotMatch(JSON.stringify(makePayload(s,'話す')),/establish|shoulder|reverse/);
   s.phase='play';s.scene.cursor=3;const a='「マコトって呼んで」';bookTurn(s,a,demoTurn(s,a));
   const replay=rewind(s,s.log.length-1);assert.equal(replay.scene.cursor,2);assert.equal(replay.scene.pages[0].shot,'notice');
@@ -100,14 +101,15 @@ test('固定の対面導入はタグ付きの台本。見た目・改ページ�
  const text=makePayload(s,'声をかける').contents.find(c=>c.role==='model').parts[0].text;
  assert.match(text,/\[主人公\] \[thought\] \[flustered\]/u);
  assert.match(text,/\[剛志\] \[main\] \[neutral\]:/u);
- assert.doesNotMatch(text,/duet|establish|reverse|主人公の心の声：/u);
+ assert.doesNotMatch(text,/duet|meeting|establish|reverse|主人公の心の声：/u);
 });
 test('プロフィールは二度の書き直しから最後のひとことへ。書きかけは残さない',async()=>{
  const {trialLine}=await import('../opening.js');
  const draft=prologue.at(-2);assert.ok(draft.draft);assert.ok(!draft.bio);
  assert.equal(trialLine('「恋人募'),'恋人募');
  assert.equal(trialLine('「恋人募集中」と打って'),'恋人募集中');
- assert.equal(trialLine('「恋人募集中」と打って、消す。'),'');
+ assert.equal(trialLine('「恋人募集中」と打って、消す。'),'恋人');
+ assert.equal(trialLine('「恋人募集中」と打って、ひと文字ずつ消していく。'),'');
  assert.equal(trialLine('「恋人募集中」と打って、消す。\n「友だちから」も'),'友だちから');
  assert.equal(trialLine(draft.copy),'');assert.ok(prologue.at(-1).bio.includes('餃子'));
 });

@@ -1,12 +1,12 @@
-import {effects,movies,defaultActions,leadFaces} from './scene.js?v=8';
-export {SceneReader,interpret} from './scene.js?v=8';
+import {effects,movies,stills,defaultActions,leadFaces} from './scene.js?v=10';
+export {SceneReader,interpret} from './scene.js?v=10';
 // machi — story model, kept independent of the UI, storage and network.
 // Actor ids, backgrounds, expressions, CGs and their regions are allowlists.
 export const tags = ['会社員','筋トレ','散歩','アウトドア','読書','珈琲','料理','犬好き','ランニング','写真','釣り','映画'];
 export const cast = [
  {id:'go',name:'剛志',age:39,job:'橋梁工事の鉄工職人',body:'183 cm  /  96 kg',role:'タチ',
    tags:['筋トレ','犬好き','釣り'],place:'川沿い',sites:['橋のたもと','川沿いのベンチ'],
-   faces:['neutral','serious','smile','embarrassed','flustered','angry'],art:{steel:['full','face','mark'],riverside:['full','lamp']},
+   faces:['neutral','serious','smile','embarrassed','flustered','angry'],art:{riverside:['full','lamp']},
    line:'仕事帰り。会って相性を見たい。',bio:'普段は鉄工所で働いてます。口数は少ないけど、気が合えばよく笑います。仕事帰りなら作業着のままで。',voice:'物静かで愛想を振りまかない。打ち解けると軽い関西弁。自分が補修した橋の話になると饒舌。',
    meet:'橋の下。作業用の革の前掛けをした男が、手すりから体を起こした。俺を見たまま、眉間にぎゅっと皺が寄る。',
    aside:'……睨まれてる？　いや、よく見ると口の端が、ちょっとだけ。',reaction:'flustered',
@@ -74,14 +74,14 @@ const present={
 };
 function encounterPages(c,again,nickname=''){
  const id=c.id,mood=again&&id==='go'?'smile':'neutral';
- const beforeActor={hidden:true,leadHidden:true,leadPosition:'left',position:'right'};
- const facing={shot:'duet',leadVisible:true,leadPosition:'left',position:'right'};
+ const beforeActor={portrait:'',hidden:true,leadHidden:true,leadPosition:'left',position:'right'};
+ const facing={shot:'meeting',leadPosition:'left',position:'right'};
  const out=[
   page(c,present[id],'',mood,{...beforeActor,shot:'establish',fx:[{name:'fade_from_black',ms:560}]}),
   page(c,again?(nickname?'「'+nickname+'」\n':'')+c.returnVisit:c.meet,'',mood,{...beforeActor,shot:'notice'})
  ];
- if(!again)out.push(page(c,c.aside,'主人公',mood,{...facing,kind:'thought',leadEmotion:c.reaction}));
- out.push(page(c,again?c.again:c.hi,c.name,mood,{...facing,leadEmotion:again?'smile':'neutral'}));
+ if(!again)out.push(page(c,c.aside,'主人公',mood,{...facing,portrait:'lead',leadVisible:true,kind:'thought',leadEmotion:c.reaction}));
+ out.push(page(c,again?c.again:c.hi,c.name,mood,{...facing,portrait:'other',leadVisible:!again,otherVisible:true,leadEmotion:again?'smile':'neutral'}));
  return out
 }
 export function begin(s,id){
@@ -213,12 +213,11 @@ export const generationOptions=Object.freeze({maxOutputTokens:16384});
 const scriptRules=c=>{
  const rules=['【文法】1行＝地の文、台詞、演出命令のいずれか。地の文はタグなし。',
  '台詞の構文：[話者] [main] [表情]: "台詞"。話者＝'+c.name+' または 主人公。台詞種別は main、side、thought、whisper:宛先。',
- '主人公の立ち絵：[chara_show: 主人公, position: left, expression: 表情]、[chara_hide: 主人公]。通常は左。',
- '相手の立ち絵：[chara_show: '+c.name+', position: right, expression: '+(c.faces.length>1?'表情':'neutral')+']、[chara_hide: '+c.name+']。通常は右。',
+ '立ち絵は現在の話者ひとり。主人公は左、相手は右。地の文では直前の立ち絵を保持。必要なときだけ [chara_show: 話者, expression: 表情] または [chara_hide: 話者]。',
  '全画面の語り：[fullscreen_text] ～ [fullscreen_text_end]。',
- '画面演出：[direction: 演出名, duration: 600ms]。slow_zoom は scale: 1.01〜1.35。演出名＝'+effects.join(' / ')+'。'];
+ '画面演出：[direction: 演出名, duration: 600ms]。slow_zoom は scale: 1.01〜1.35。演出名＝'+effects.filter(name=>name!=='focus').join(' / ')+'。'];
  if(c.sites.length>1)rules.push('背景：[bg: 背景名]。');
- if(Object.keys(c.art).length)rules.push('CG：[cg: 登録名]、[cg_focus: 画角名]、[cg_end]。');
+ if(Object.keys(c.art).length)rules.push('CG：[cg: 登録名]、[cg_end]。CG表示中のみ、登録済みの画角に [cg_focus: 画角名]。');
  const videos=Object.keys(c.art).filter(id=>Object.hasOwn(movies,id));
  if(videos.length)rules.push('動画の速度：[cg_rate: 倍率]（0.25～3）。動画CG＝'+videos.join('、')+'。');
  rules.push('末尾の行：[choices: "選択肢A" | "選択肢B"]（異なる2件）。');
@@ -304,8 +303,8 @@ export function demoTurn(s,action){
  }else if(nameQuestion){lead=c.name+'はひと呼吸おいて笑った。';reply=c.name+'、でいいよ。そっちは？\nなんて呼ばれたい？';options=['自分も下の名前を伝える','「ケンって呼んで」'];focus='face'}
  else if(/って呼んで|と呼んで|下の名前/.test(action)){lead='自分の呼び名を、ゆっくりと伝えた。';reply='いいね。じゃあ、次に会ったときもそう呼んでいい？';options=['「うん、約束」','今度はこっちから誘うと伝える'];focus='face'}
  else if(c.id==='go'&&/橋|仕事|職人|革|現場/.test(action)){
-   lead='剛志は革エプロンに浮いた金色の印を、親指でなぞった。';reply=c.detail;options=['「あの印、仕事場の？」','隣のベンチに誘う'];cg='steel';focus='mark';emotion='smile';
-   if(/あの印/.test(action)){reply='親父の代から使うとる工場の印。……こういうとこ、よう見てくれるんやな。';options=['「その目印で、すぐ分かった」','笑ってベンチを指さす'];focus='face'}
+   lead='剛志は革エプロンに浮いた金色の印を、親指でなぞった。';reply=c.detail;options=['「あの印、仕事場の？」','隣のベンチに誘う'];focus='full';emotion='smile';
+   if(/あの印/.test(action)){reply='親父の代から使うとる工場の印。……こういうとこ、よう見てくれるんやな。';options=['「その目印で、すぐ分かった」','笑ってベンチを指さす'];focus='full'}
  }else if(c.id==='go'&&/ベンチ|座|珈琲|コーヒー|缶|休もう/.test(action)){
    site=c.sites[1];lead='川面に灯りが揺れ、温かい缶がベンチにふたつ並んだ。';reply='ブラックと微糖、どっちにする？　俺、どっちも好きやから。';options=['微糖を選ぶ','ブラックを開けて乾杯する'];cg='riverside';focus='lamp';
  }else if(c.id==='go'&&/微糖|乾杯|ブラック/.test(action)){
@@ -327,6 +326,7 @@ export function demoTurn(s,action){
  const asLead=!!utterance&&cg!=='riverside';
  const voice=asLead?'主人公':'';
  const expression=asLead&&/？/.test(utterance)?'serious':asLead?'smile':'neutral';
- const shot=cg||((focus!=='full')?Object.keys(c.art)[0]:'');
+ const shot=cg||(focus!=='full'?(Object.keys(c.art).find(id=>Object.hasOwn(stills,id))||''):'');
+ if(!shot)focus='full';
  return {pages:[page(c,asLead?utterance:lead,voice,emotion,{site,cg:shot,focus,leadEmotion:expression,...(shot==='riverside'?{rate:1,fx:[{name:'fade_to_black',ms:420,power:1},{name:'fade_from_black',ms:520,power:1}]}:{})}),page(c,reply,c.name,emotion,{site,cg:shot==='riverside'?'':shot,focus:shot==='riverside'?'full':['mark','book','hand'].includes(focus)?'face':focus})],actions:options}
 }

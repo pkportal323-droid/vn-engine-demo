@@ -24,8 +24,8 @@ test('文法・表情とCGのスコープ。外部の命令は実行しない',(
  assert.equal(interpret('[jump: ending]\n'+raw('残る'),c).skipped,1);
  assert.throws(()=>interpret('[大輔] [main] [smile]: "別人"\n[choices: "A" | "B"]',c));
  assert.equal(interpret('あと一歩。',c).fallback,true);assert.equal(interpret('あと一歩。\n[choices: "jump" -> next | "B"]',c).fallback,true);
- const r=interpret('[cg: steel]\n[cg_focus: face]\n顔を上げた。\n[cg: riverside]\n[cg_focus: face]\n川が光った。\n[choices: "A" | "B"]',c);
- assert.equal(r.pages[0].focus,'face');assert.equal(r.pages[1].focus,'full');
+ const r=interpret('[cg: steel]\n[cg_focus: face]\n顔を上げた。\n[cg: riverside]\n[cg_focus: lamp]\n川が光った。\n[choices: "A" | "B"]',c);
+ assert.equal(r.skipped,2);assert.equal(r.pages[0].cg,'');assert.equal(r.pages[0].focus,'full');assert.equal(r.pages[1].focus,'lamp');
 });
 test('毎回、相手の履歴・専用文法のみ、末尾の固定文は一回',()=>{
  const s=opener();s.phase='play';s.met.yu={archive:[{action:'別人の秘密'}]};
@@ -34,7 +34,7 @@ test('毎回、相手の履歴・専用文法のみ、末尾の固定文は一�
  syncTurn(s,turn,{role:'user',parts:[{text:'話題を振る'}]},{role:'model',parts:[{text:answer}]});
  const p=makePayload(s,'名前を聞く');let z=JSON.stringify(p);
  assert.equal(p.contents.at(-1).parts[0].text,postMessage);assert.ok(z.includes('話題を振る'));assert.ok(!z.includes('別人の秘密'));
- assert.ok(z.includes('steel'));assert.ok(!z.includes('ユニットバス'));assert.equal(z.split(postMessage).length,2);
+ assert.ok(z.includes('riverside'));assert.ok(!z.includes('steel'));assert.ok(!z.includes('ユニットバス'));assert.equal(z.split(postMessage).length,2);
 });
 test('固定シナリオも選択と自由入力で分岐し、全員と再会できる',()=>{
  let s=newStory();for(const c of cast){s.phase='hub';s.candidates=[c.id];begin(s,c.id);s.phase='play';
@@ -50,18 +50,18 @@ test('APIキーはURLに付けず、モデルを検査し、生成エラーを�
  await assert.rejects(()=>generate('localdummy','gemini-3.8-flash',{},null,async()=>new Response('{"promptFeedback":{"blockReason":"SAFETY"}}')),e=>e instanceof ApiFault&&e.code==='safety');
 });
 
-test('剛志の橋とベンチは個別の画角、呼び名は再会にも反映',()=>{
- const s=opener();s.phase='play';const a='この橋は？';const steel=demoTurn(s,a);
- assert.equal(steel.pages[0].focus,'mark');assert.equal(steel.pages[1].focus,'face');
- bookTurn(s,a,steel);const b='ベンチに座る';const river=demoTurn(s,b);assert.equal(river.pages[0].cg,'riverside');assert.equal(river.pages[0].focus,'lamp');
+test('剛志の橋の会話は通常の立ち絵、ベンチの動画だけ寄れる。呼び名の引継ぎはそのまま',()=>{
+ const s=opener();s.phase='play';const a='この橋は？';const bridge=demoTurn(s,a);
+ assert.ok(bridge.pages.every(p=>!p.cg&&p.focus==='full'));assert.match(bridge.pages[0].text,/革エプロン/);
+ bookTurn(s,a,bridge);const b='ベンチに座る';const river=demoTurn(s,b);assert.equal(river.pages[0].cg,'riverside');assert.equal(river.pages[0].focus,'lamp');
  bookTurn(s,b,river);const nick='「マコトって呼んで」';bookTurn(s,nick,demoTurn(s,nick));
  advanceDay(s);s.phase='hub';begin(s,'go');assert.match(s.scene.pages.find(p=>p.shot==='notice').text,/マコト/);
 });
 test('単一背景・単一表情の人には不要な変更文法を渡さない',()=>{
  const s=newStory();s.phase='hub';begin(s,'dai');const text=makePayload(s,'手を振る').systemInstruction.parts[0].text;
  assert.ok(text.includes('wave'));assert.ok(!text.includes('steel'));
- assert.match(text,/chara_show: 大輔, position: right, expression: neutral/);
- assert.ok(text.includes('chara_show: 主人公'));assert.ok(!text.includes('[bg:'));
+ assert.match(text,/話者ひとり。主人公は左、相手は右/);assert.doesNotMatch(text,/position:| \/ focus \/ /);
+ assert.ok(text.includes('chara_show: 話者, expression: 表情'));assert.ok(!text.includes('[bg:'));
 });
 test('生成失敗で利用中の場面・履歴が変わらない',()=>{
  const s=opener();s.phase='play';const before=JSON.stringify(s);
@@ -96,7 +96,7 @@ test('既定は本文1000文字以上。編集後も人物専用文法と末尾�
  assert.ok(p.generationConfig.maxOutputTokens>=8192);
  const q=makePayload(s,'誘う','静かな筆致。');
  assert.ok(q.systemInstruction.parts[0].text.startsWith('静かな筆致。'));
- assert.ok(q.systemInstruction.parts[0].text.includes('steel'));
+ assert.ok(q.systemInstruction.parts[0].text.includes('riverside'));
  assert.equal(q.contents.at(-1).parts[0].text,postMessage);
  assert.deepEqual(cast.map(c=>c.place),['川沿い','遊歩道','公園','玄関','古書店','喫茶店']);
  assert.ok(cast.every(c=>!Object.hasOwn(c,'town')));

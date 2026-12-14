@@ -1,76 +1,52 @@
-/* Two continuous standing layers for normal dialogue. Special illustrations,
-   video CGs and saved old cuts still take the full canvas when required. */
-.darkArrival{
- isolation:isolate;background:#070a12;display:block;color:#eaf5ff;text-align:left;
- animation:arrivalDark .54s cubic-bezier(.2,.5,.4,1) both
-}
-@keyframes arrivalDark{from{background-color:#293449}to{background-color:#070a12}}
+/* A quiet dark opening. Standalone restores do not replay the app-profile cut. */
+.darkArrival{isolation:isolate;background:#070a12;display:block;color:#eaf5ff;text-align:left}
 .departingProfile{z-index:5;pointer-events:none;opacity:0}
 @media(prefers-reduced-motion:no-preference){
  .departingProfile{animation:profileToDark .42s ease-in-out both}
- .darkArrival.fromProfile{animation:none}
- .darkArrival.fromProfile .arrivalWords{animation:arrivalInDark .23s .40s ease-out both}
+ .darkArrival.fromProfile .arrivalWords{animation:arrivalInDark .23s .42s ease-out both}
  @keyframes profileToDark{from{opacity:1}to{opacity:0}}
  @keyframes arrivalInDark{from{opacity:0}to{opacity:1}}
 }
 .arrivalWords{
  position:absolute;left:8%;right:8%;bottom:calc(var(--bottom) + 17cqh);
  max-width:350px;margin-inline:auto;padding:17px 15px 30px;text-align:left;
- border-top:1px solid #7eb4e66b;line-height:1.75;font-size:clamp(15px,4cqw,17px);
+ border-top:1px solid #7eb4e66b;line-height:1.75;font-size:clamp(15px,4cqw,17px)
 }
 .arrivalWords b{color:#91d4fb;font-size:13px;display:block;margin-bottom:11px}
 .arrivalWords p{margin:0 0 7px}
 .arrivalWords svg{position:absolute;right:12px;bottom:5px;color:#b6d1ee}
-.spelling .arrivalWords svg{visibility:hidden}
-.sceneArt .leadStage{display:none}
-.sceneArt.duet{
- --stand-size:min(86cqw,62cqh);
- --stand-base:max(var(--bottom),calc(var(--textH) + var(--bottom) - 25px));
+.spelling .arrivalWords svg,.transitioning .arrivalWords svg,.transitioning .lineEnd{visibility:hidden}
+/* Offer choices only once a fresh tap can actually commit them. */
+.encounterView.transitioning .pickDock,.encounterView.transitioning .tinyModel{visibility:hidden;pointer-events:none}
+
+/* One standing slot, as in the original reader. Only the active role enters;
+   expressions swap in place without replaying the entrance. */
+.encounterView .sceneArt{z-index:0;isolation:isolate}
+.encounterView .direction{z-index:1}
+.encounterView .curtain{z-index:2;background:#020308}
+.encounterView .sceneUI{z-index:3}
+.sceneArt.stageBlack,.sceneArt.stageFullscreen{background:#020308}
+.sceneArt .portraitSlot{
+ --size:min(102cqw,73cqh);position:absolute;bottom:max(var(--bottom),calc(var(--textH) + var(--bottom) - 25px));
+ width:var(--size);height:var(--size);transform:translateX(-50%);pointer-events:none;
+ filter:drop-shadow(0 5px 7px #040b1d66)
 }
-.sceneArt.duet>.background{width:100%;height:100%;object-fit:cover;object-position:center}
-.sceneArt.duet>.actor,.sceneArt.duet>.leadStage{
- position:absolute;top:auto;bottom:var(--stand-base);height:var(--stand-size);width:var(--stand-size);
- min-width:0;max-width:none;transform:translateX(-50%);margin:0;pointer-events:none;
- z-index:1;filter:drop-shadow(0 5px 7px #040b1d66);transition:opacity .21s ease,filter .23s ease;
-}
-.sceneArt.duet[data-layout]>.actor{left:77%;object-fit:contain;object-position:center bottom}
-.sceneArt.duet.go[data-layout]>.actor{object-fit:cover;object-position:center top;width:calc(var(--stand-size)*.93)}
-.sceneArt.duet>.leadStage:not([hidden]){
- display:block;left:24%;background:url(./media/lead-stage.webp) var(--faceX,0%) var(--faceY,0%)/300% 200% no-repeat;
-}
-.sceneArt.duet[data-layout=partner-only].pos-left>.actor{left:28%}
-.sceneArt.duet[data-layout=partner-only].pos-center>.actor{left:50%}
-.sceneArt.duet.noActor>.actor,.sceneArt.duet>.leadStage[hidden]{display:none}
-.sceneArt.duet[data-shot=duet]>.actor,.sceneArt.duet[data-shot=duet]>.leadStage:not([hidden]){
- animation:castArrives .45s cubic-bezier(.18,.66,.32,1) both;
-}
-@keyframes castArrives{
- from{opacity:0;transform:translateX(-50%) translateY(9px)}
- to{opacity:1;transform:translateX(-50%) translateY(0)}
-}
-.sceneArt.duet[data-voice=lead]>.actor,.sceneArt.duet[data-voice=other]>.leadStage{
- filter:brightness(.94) saturate(.92) drop-shadow(0 5px 7px #040b1d55);
-}
-/* The opening wide shot gently looks toward the person before either
-   portrait appears. Keep the same framing when the figures arrive. */
-@media(prefers-reduced-motion:no-preference){
- .sceneArt.duet>.background{
-  transform-origin:65% 55%;transition:transform .72s cubic-bezier(.18,.68,.31,1);
- }
- .sceneArt.duet:is([data-shot=notice],[data-shot=duet])>.background{transform:scale(1.07)}
- .sceneArt.duet[data-shot=establish]>.background{animation:headroom .9s ease-out}
- @keyframes headroom{from{transform:scale(1.024)}to{transform:none}}
-}
-.leadStage:is(.face-smile,.face-flustered){--faceX:50%}
-.leadStage:is(.face-serious,.face-angry){--faceX:100%}
-.leadStage:is(.face-embarrassed,.face-flustered,.face-angry){--faceY:100%}
+.portraitSlot[data-role=lead]{left:30%}
+.portraitSlot[data-role=other]{left:70%}
+.portraitSlot[hidden],.portraitSlot [hidden],.cgViewport[hidden]{display:none}
+.standingLead,.standingOther{display:block;width:100%;height:100%;object-fit:contain;object-position:bottom center}
+.standingLead{background:url(./media/lead-stage.webp) var(--faceX,0%) var(--faceY,0%)/300% 200% no-repeat}
+.standingLead:is(.face-smile,.face-flustered){--faceX:50%}
+.standingLead:is(.face-serious,.face-angry){--faceX:100%}
+.standingLead:is(.face-embarrassed,.face-flustered,.face-angry){--faceY:100%}
+.go .standingOther{width:93%;margin-inline:auto;object-fit:cover;object-position:center top}
+.cgViewport .background{object-fit:cover;object-position:center}
+.cgViewport .cgStill{z-index:0}
+.cgViewport .reel{z-index:1;transition:none}
 @container (max-height:560px){
- .sceneArt.duet{--stand-size:min(78cqw,65cqh);--stand-base:max(30px,calc(var(--textH) + var(--bottom) - 22px))}
+ .sceneArt .portraitSlot{--size:min(93cqw,66cqh);bottom:max(30px,calc(var(--textH) + var(--bottom) - 22px))}
 }
 @container (max-height:410px){
- .sceneArt.duet{--stand-size:min(56cqw,72cqh)}
+ .sceneArt .portraitSlot{--size:min(58cqw,74cqh)}
  .arrivalWords{bottom:calc(var(--bottom) + 8cqh)}
-}
-@media(prefers-reduced-motion:reduce){
- .darkArrival,.sceneArt.duet>.actor,.sceneArt.duet>.leadStage,.sceneArt.duet>.background{transition:none!important;animation:none!important}
 }

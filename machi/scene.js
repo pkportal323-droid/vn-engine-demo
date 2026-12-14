@@ -1,9 +1,28 @@
-import {graphemes} from './letters.js?v=8';
+import {graphemes} from './letters.js?v=10';
 // Streaming subset of the original scene language. No eval or script routing.
 export const leadFaces=['neutral','smile','serious','embarrassed','flustered','angry'];
+// V9 saved the surface state but not its active actor. Restore only the
+// visible role from saved pages; neither this nor visual state is wire history.
+export function savedVisual(c,scene){
+ const base=scene.visual||scene.pages.at(-1)||{};
+ if(portraitRoles.includes(base.portrait))return base;
+ const roles=scene.pages.map(p=>portraitOf(c,p)).filter(Boolean);
+ const seenLead=roles.includes('lead'),seenOther=roles.includes('other');
+ const role=roles.slice().reverse().find(r=>r==='lead'?!base.leadHidden:!base.hidden)||'';
+ return {...base,portrait:role,leadVisible:base.leadVisible||seenLead,otherVisible:base.otherVisible||seenOther}
+}
 const isLead=who=>['主人公','俺','自分','あなた','player','me'].includes(who);
 export const effects=['fade_from_black','fade_to_black','flash','screen_shake','blur','vignette','letterbox','color_grade','focus','pulse','slow_zoom','impact_zoom','tilt','desaturate','chromatic_aberration','film_grain','rain_streaks','spotlight'];
 export const movies={riverside:{poster:'bench',base:'riverside'}};
+export const stills={wave:'dai',runner:'haru',doorway:'shu',book:'yu',roast:'sei'};
+const portraitRoles=['','lead','other'];
+export function portraitOf(c,p,otherwise=''){
+ if(portraitRoles.includes(p.portrait))return p.portrait;
+ if(isLead(p.speaker))return 'lead';
+ if(p.speaker===c.name)return 'other';
+ if(p.hidden&&p.leadHidden)return '';
+ return otherwise
+}
 const unquote=s=>s.trim().replace(/^"([\s\S]*)"$/u,'$1').replace(/^「([\s\S]*)」$/u,'$1').replace(/^“([\s\S]*)”$/u,'$1').trim();
 const forbidden=/[<>\[\]]/;
 // Kinsoku is applied at page boundaries; CSS still handles line breaks.
@@ -41,12 +60,14 @@ export function paginate(text){
 }
 function visual(c,p){
  const cg=Object.hasOwn(c.art,p.cg)?p.cg:'';
- return {site:c.sites.includes(p.site)?p.site:c.sites[0],emotion:c.faces.includes(p.emotion)?p.emotion:c.faces[0],
+ const portrait=portraitOf(c,p);
+ return {portrait,site:c.sites.includes(p.site)?p.site:c.sites[0],emotion:c.faces.includes(p.emotion)?p.emotion:c.faces[0],
  leadEmotion:leadFaces.includes(p.leadEmotion)?p.leadEmotion:'neutral',
  leadPosition:['left','center','right'].includes(p.leadPosition)?p.leadPosition:'left',
- leadVisible:p.leadVisible!==false,leadHidden:!!p.leadHidden,
+ leadVisible:p.leadVisible===true||portrait==='lead',otherVisible:p.otherVisible===true||portrait==='other',
+ leadHidden:!!p.leadHidden,
  cg,focus:cg&&c.art[cg]?.includes(p.focus)?p.focus:'full',rate:cg&&isFinite(p.rate)?Math.max(.25,Math.min(3,p.rate)):1,
- position:['left','right','center'].includes(p.position)?p.position:'right',hidden:!!p.hidden,black:false,fullscreen:false};
+ position:['left','right','center'].includes(p.position)?p.position:'right',hidden:!!p.hidden,black:!!p.black,fullscreen:!!p.fullscreen};
 }
 export const defaultActions=()=>['そのまま話を続ける','相手の反応を待つ'];
 export class SceneReader{
@@ -104,21 +125,26 @@ export class SceneReader{
     v.leadVisible=true;v.leadHidden=false;
     if(next.emotion)v.leadEmotion=next.emotion;
     if(next.position)v.leadPosition=next.position;
-   }else Object.assign(v,next);
+   }else {Object.assign(v,next);v.otherVisible=true}
+   v.portrait=lead?'lead':'other';
    return true;
   }
   if((m=l.match(/^\[chara_hide(?:\s*[:：]\s*([^\]]+))?\]$/i))){
    const who=unquote((m[1]||'').split(/[,，]/)[0]);
-   if(isLead(who)){v.leadVisible=false;v.leadHidden=true;return true}
-   if(who&&!this.actor(who))return false;
-   v.hidden=true;return true;
+   const role=isLead(who)?'lead':this.actor(who)?'other':!who?v.portrait:null;
+   if(role===null)return false;
+   if(role==='lead'){v.leadVisible=false;v.leadHidden=true}
+   if(role==='other'){v.otherVisible=false;v.hidden=true}
+   if(v.portrait===role)v.portrait=v.otherVisible&&!v.hidden?'other':v.leadVisible&&!v.leadHidden?'lead':'';
+   return true;
   }
   if((m=l.match(/^\[cg\s*[:：]\s*"?([\w-]+)"?\s*\]$/i))){
    if(!Object.hasOwn(c.art,m[1]))return false;
    v.cg=m[1];v.focus='full';v.rate=1;return true;
   }
   if((m=l.match(/^\[cg_focus\s*[:：]\s*"?([\w-]+)"?\s*\]$/i))){
-   const ok=c.art[v.cg]?.includes(m[1]);v.focus=ok?m[1]:'full';return !!ok;
+   if(!c.art[v.cg]?.includes(m[1]))return false;
+   v.focus=m[1];return true;
   }
   if((m=l.match(/^\[cg_rate\s*[:：]\s*"?(\d*\.?\d+)"?\s*\]$/i))){
    if(!Object.hasOwn(movies,v.cg)||!(+m[1]>0))return false;
@@ -159,7 +185,12 @@ export class SceneReader{
    if(me&&m[3]&&l&&!forbidden.test(l))v.leadEmotion=m[3];
   }
   if(!l||forbidden.test(l))return false;
-  if(face){v.emotion=face;v.hidden=false}
+  if(speaker){
+   const lead=isLead(speaker);
+   v.portrait=lead?'lead':'other';
+   if(lead){v.leadVisible=true;v.leadHidden=false}
+   else{v.otherVisible=true;v.hidden=false;if(face)v.emotion=face}
+  }
   const parts=paginate(l);
   for(const [i,text] of parts.entries()){
    if(out.pages.length>=400)throw Error('length');

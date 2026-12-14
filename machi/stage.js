@@ -1,7 +1,7 @@
-import {byId} from './story.js?v=8';
-import {effects,movies,leadFaces} from './scene.js?v=8';
+import {byId} from './story.js?v=10';
+import {effects,movies,stills,leadFaces,portraitOf} from './scene.js?v=10';
 const assets=new Map(),swaps=new WeakMap();
-let active=null,previous=null,animations=[],curtainTimer=0;
+let active=null,previous=null,previousEcho=false,animations=[],revision=0;
 const reduced=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
 function preload(url){
  if(!assets.has(url)){
@@ -69,93 +69,165 @@ function reel(slot,key,rate){
 export function resumeMovie(){
  const video=active?.querySelector('video');if(video?.paused&&video.isConnected)video.play().catch(()=>{})
 }
-function runFX(container,p,switchImage){
- clearTimeout(curtainTimer);
- for(const animation of animations)animation.cancel();animations=[];
+// Keep CG framing on the decoded picture or video, never on a standing figure.
+const lenses={
+ wave:{face:[1.46,64,22],hand:[1.5,22,34]},
+ runner:{face:[1.48,61,21],hand:[1.52,25,31]},
+ doorway:{face:[1.5,61,21]},book:{face:[1.47,56,18],book:[1.62,34,69]},
+ roast:{face:[1.47,60,24]},riverside:{lamp:[1.45,100,12]}
+};
+const nap=ms=>new Promise(done=>setTimeout(done,ms));
+const stopping=()=>{revision++;for(const a of animations)a.cancel();animations=[]};
+export const stageBusy=()=>!!active?.classList.contains('transitioning');
+function runFX(container,p,paintArt,old,leavingCG){
+ stopping();const cycle=revision;
+ const isCurrent=()=>active===container&&revision===cycle;
  const art=container.querySelector('.sceneArt'),fx=container.querySelector('.direction'),shade=container.querySelector('.curtain');
- shade.style.opacity=p.black?'1':'0';
- if(reduced()){switchImage();return}
- const animate=(target,frames,ms,delay=0)=>{
-  animations.push(target.animate(frames,{duration:ms,easing:'ease-in-out',delay,fill:delay?'backwards':'none'}));
+ const effectsList=(p.fx||[]).slice(0,6);
+ const duration=(q,fallback=550)=>Math.max(100,Math.min(4500,Number(q.ms)||fallback));
+ const fades=effectsList.filter(q=>q.name==='fade_to_black'||q.name==='fade_from_black');
+ const autoCut=!fades.length&&!!old&&!p.black&&(leavingCG||!!old.fullscreen!==!!p.fullscreen);
+ if(autoCut)fades.push({name:'fade_to_black',ms:340},{name:'fade_from_black',ms:420});
+ container.classList.remove('transitioning');
+ if(reduced()){
+  shade.style.opacity=p.black?'1':'0';paintArt(null);return
+ }
+ const animate=(target,from,to,ms,style={})=>{
+  const frames=Array.isArray(from)?from:[from,to];
+  const a=target.animate(frames,{duration:ms,easing:'ease-in-out',...style});
+  animations.push(a);return a
  };
- // Cut to the new background only while the curtain is opaque.
- const fades=(p.fx||[]).slice(0,6).filter(q=>q.name==='fade_to_black'||q.name==='fade_from_black');
- const length=q=>Math.max(100,Math.min(4500,Number(q.ms)||550));
+ const wait=a=>a?.finished.then(()=>isCurrent(),()=>false);
+ const jobs=[];let curtainJob=null;
  if(fades.length){
-  let total=0,cut=0;
-  const track=[{opacity:fades[0].name==='fade_to_black'?0:1,offset:0}];
-  for(const q of fades){
-   total+=length(q);
-   const dark=q.name==='fade_to_black';
-   track.push({opacity:dark?1:0,offset:total});
-   if(dark&&!cut)cut=total
+  const showCuts=async()=>{
+   let painted=false;
+   let opacity=fades[0].name==='fade_from_black'||old?.black||old?.fullscreen?1:0;
+   shade.style.opacity=String(opacity);
+   if(!old||fades[0].name==='fade_from_black'){paintArt(null);painted=true}
+   for(const fade of fades){
+    const target=fade.name==='fade_to_black'?1:0;
+    const a=animate(shade,{opacity},{opacity:target},duration(fade),{fill:'forwards'});
+    if(!await wait(a))return;
+    shade.style.opacity=String(target);a.cancel();opacity=target;
+    if(target===1&&!painted){
+     // Swap under a fully opaque, separate curtain, even on a slow renderer.
+     await nap(leavingCG?120:15);if(!isCurrent())return;paintArt(null);painted=true;
+     if(fades.length>1)await nap(leavingCG?160:15);
+     if(!isCurrent())return
+    }
+   }
+   if(!painted)paintArt(null);
+   shade.style.opacity=p.black?'1':'0';
+  };
+  curtainJob=showCuts();
+ }else{
+  shade.style.opacity=p.black?'1':'0';
+  const a=paintArt(animate);if(a)jobs.push(wait(a))
+ }
+ const playCues=()=>{
+  const parts=[];
+  if(p.black||p.fullscreen)return parts;
+  const later=(target,frames,ms)=>parts.push(wait(animate(target,frames,null,ms)));
+  for(const cue of effectsList){
+   const {name}=cue;if(!effects.includes(name)||name==='fade_to_black'||name==='fade_from_black')continue;
+   const ms=duration(cue),power=Math.min(1.5,Math.max(.5,Number(cue.power)||1));
+   if(name==='screen_shake'){later(art,[0,-1,1,-.8,.6,-.3,0].map(n=>({transform:'scale(1.04) translateX('+n*5*power+'px)'})),ms);continue}
+   if(name==='slow_zoom'||name==='impact_zoom'||name==='pulse'){
+    const n=name==='slow_zoom'?Math.max(.01,Math.min(.35,(Number(cue.scale)||1.08)-1)):(name==='impact_zoom'?.14:.035)*power;
+    later(art,[{transform:'scale(1)'},{transform:'scale('+(1+n)+')',offset:name==='impact_zoom'?.15:.66},{transform:'scale(1)'}],ms);
+    continue
+   }
+   if(name==='tilt'){later(art,[{transform:'scale(1.08) rotate(-3deg)'},{transform:'none'}],ms);continue}
+   const filters={blur:'blur(6px)',focus:'blur(3px) brightness(1.2)',color_grade:'sepia(.5) contrast(1.2)',desaturate:'grayscale(1)',chromatic_aberration:'contrast(1.35) saturate(2) hue-rotate(16deg)'};
+   if(Object.hasOwn(filters,name)){later(art,[{filter:'none'},{filter:filters[name]},{filter:'none'}],ms);continue}
+   fx.className='direction full cue-'+name;later(fx,[{opacity:0},{opacity:Math.min(1,.8*power)},{opacity:0}],ms)
   }
-  for(const point of track){point.offset/=total;point.easing='ease-in-out'}
-  animations.push(shade.animate(track,{duration:total,easing:'linear'}));
-  if(cut&&previous)curtainTimer=setTimeout(switchImage,cut);
-  else switchImage();
- }else switchImage();
- for(const cue of (p.fx||[]).slice(0,6)){
-  const {name}=cue;if(!effects.includes(name))continue;
-  const ms=Math.min(4500,Math.max(100,Number(cue.ms)||550)),power=Math.min(1.5,Math.max(.5,Number(cue.power)||1));
-  if(name==='fade_to_black'||name==='fade_from_black')continue;
-  if(name==='screen_shake'){animate(art,[0,-1,1,-.8,.6,-.3,0].map(n=>({transform:'scale(1.04) translateX('+n*5*power+'px)'})),ms);continue}
-  if(name==='slow_zoom'||name==='impact_zoom'||name==='pulse'){
-   const n=name==='slow_zoom'?Math.max(.01,Math.min(.35,(Number(cue.scale)||1.08)-1)):(name==='impact_zoom'?.14:.035)*power;
-   animate(art,[{transform:'scale(1)'},{transform:'scale('+(1+n)+')',offset:name==='impact_zoom'?.15:.66},{transform:'scale(1)'}],ms);continue
-  }
-  if(name==='tilt'){animate(art,[{transform:'scale(1.08) rotate(-3deg)'},{transform:'none'}],ms);continue}
-  const filters={blur:'blur(6px)',focus:'blur(3px) brightness(1.2)',color_grade:'sepia(.5) contrast(1.2)',desaturate:'grayscale(1)',chromatic_aberration:'contrast(1.35) saturate(2) hue-rotate(16deg)'};
-  if(Object.hasOwn(filters,name)){animate(art,[{filter:'none'},{filter:filters[name]},{filter:'none'}],ms);continue}
-  fx.className='direction full cue-'+name;animate(fx,[{opacity:0},{opacity:Math.min(1,.8*power)},{opacity:0}],ms);
+  return parts
+ };
+ // A flash or camera movement on the incoming scene must not finish unseen
+ // behind the curtain. The action lock stays in place across both phases.
+ if(curtainJob)jobs.push(curtainJob.then(()=>isCurrent()?Promise.allSettled(playCues()):null));
+ else jobs.push(...playCues());
+ if(jobs.length){
+  container.classList.add('transitioning');
+  Promise.allSettled(jobs).then(()=>{if(isCurrent())container.classList.remove('transitioning')})
  }
 }
 export function leave(){
- clearTimeout(curtainTimer);
- active?.querySelector('video')?.pause();active=null;previous=null;for(const a of animations)a.cancel();animations=[]
+ stopping();
+ active?.querySelector('video')?.pause();
+ active=null;previous=null;previousEcho=false
+}
+function priorPortrait(s,c,otherwise){
+ for(let i=s.scene.cursor-1;i>=0;i--){
+  const p=s.scene.pages[i];
+  const role=portraitOf(c,p,'unknown');
+  if(role!=='unknown')return role
+ }
+ return otherwise
 }
 export function paint(stage,s,v,html){
- const id=s.scene.id,p=s.scene.pages[s.scene.cursor],c=byId[id];
+ const id=s.scene.id,p=s.scene.pages[s.scene.cursor],c=byId[id],echo=!!v.echo;
  if(!active?.isConnected||active.dataset.id!==id){
   leave();prepare(id);
-  stage.innerHTML='<div class="novel full encounterView"><div class="sceneArt full"><img class="background" alt=""><img class="actor" alt=""><i class="overShoulder" aria-hidden="true"></i><i class="leadReaction" aria-hidden="true"></i><i class="leadStage" aria-hidden="true" hidden></i></div><div class="direction full"></div><div class="curtain full"></div><div class="sceneUI full"></div></div>';
+  stage.innerHTML='<div class="novel full encounterView"><div class="sceneArt full"><img class="sceneBackground background" alt=""><div class="portraitSlot" aria-hidden="true" hidden><i class="standingLead" hidden></i><img class="standingOther" alt="" hidden></div><div class="cgViewport full" hidden><div class="cgMedia full" data-focus="full"><img class="cgStill background" alt=""></div></div></div><div class="direction full"></div><div class="curtain full" aria-hidden="true"></div><div class="sceneUI full"></div></div>';
   active=stage.firstElementChild;active.dataset.id=id;
  }
  active.classList.toggle('noUI',!!v.hidden);
  const art=active.querySelector('.sceneArt'),ui=active.querySelector('.sceneUI');
- const actor=art.querySelector('.actor'),bg=art.querySelector('.background');
- if(previous!==p){
-  const movie=Object.hasOwn(movies,p.cg)&&Object.hasOwn(c.art,p.cg)?p.cg:'';
-  const focus=p.cg&&c.art[p.cg]?.includes(p.focus)?p.focus:'full';
-  const pos=['left','center','right'].includes(p.position)?p.position:'right';
-  const wish=id==='dai'&&p.shot==='daydream';
+ if(previous!==p||previousEcho!==echo){
+  const slot=art.querySelector('.portraitSlot'),lead=slot.querySelector('.standingLead'),other=slot.querySelector('.standingOther');
+  const bg=art.querySelector('.sceneBackground'),cgViewport=art.querySelector('.cgViewport'),medium=cgViewport.firstElementChild,still=medium.querySelector('.cgStill');
+  const knownCG=Object.hasOwn(c.art,p.cg)?p.cg:'',dream=id==='dai'&&p.shot==='daydream';
+  const cg=p.black||p.fullscreen?'':dream?'daydream':knownCG;
+  const clip=Object.hasOwn(movies,cg)?cg:'';
+  const poster=clip?movies[clip].poster:cg?dream?'booth':stills[cg]:'';
+  const scope=lenses[cg];
+  const focus=scope&&Object.hasOwn(scope,p.focus)?p.focus:'full',lens=scope?.[focus]||[1,50,50];
   const before=['establish','notice'].includes(p.shot);
-  const vintage=['shoulder','reverse'].includes(p.shot);
-  const duet=!vintage&&!wish&&!p.cg&&!p.fullscreen;
-  const cut=wish?'daydream':vintage?p.shot:before?p.shot:duet?'duet':'straight';
+  const role=before?'':echo?'lead':portraitOf(c,p,priorPortrait(s,c,art.dataset.person??'other'));
+  const shown=p.black||p.fullscreen||cg||before||role==='lead'&&p.leadHidden&&!echo||role==='other'&&p.hidden?'':role;
+  const oldCG=art.dataset.cg||'',oldFocus=medium.dataset.focus,oldRole=slot.dataset.role||'';
   const expression=leadFaces.includes(p.leadEmotion)?p.leadEmotion:'neutral';
-  const backdrop=id==='go'&&(p.site===c.sites[1]||movie)?'./media/bench.webp':locationArt(c);
-  const subject=id==='go'?compactFace(p.emotion):wish?'./media/booth.webp':duet?partner(c):'./media/'+id+'.webp';
-  const showLead=duet&&!before&&!p.leadHidden,showPartner=!before&&!p.hidden&&!movie;
-  preload(backdrop);if(showPartner)preload(subject);
+  const backdrop=id==='go'&&p.site===c.sites[1]?'./media/bench.webp':locationArt(c);
+  const subject=id==='go'?compactFace(p.emotion):partner(c);
+  if(!p.black&&!p.fullscreen)preload(backdrop);
+  if(shown==='other')preload(subject);
+  if(poster)preload('./media/'+poster+'.webp');
   if(id==='dai'&&s.scene.actions.includes('一緒に店まで歩く'))preload('./media/booth.webp');
-  const switchImage=()=>{
-   art.dataset.arrival=['reverse','daydream'].includes(art.dataset.shot)?'answer':'';
-   art.dataset.shot=cut;
-   art.querySelector('.leadReaction').className='leadReaction face-'+expression;
-   const lead=art.querySelector('.leadStage');
-   lead.hidden=!showLead;lead.className='leadStage face-'+expression;
-   art.className='sceneArt full '+id+' focus-'+focus+' pos-'+pos+(duet?' duet':'')+(!showPartner?' noActor':'');
-   art.dataset.face=expression;
-   art.dataset.layout=showLead&&showPartner?'paired':showLead?'lead-only':showPartner?'partner-only':'empty';
-   art.dataset.voice=p.speaker==='主人公'?'lead':p.speaker===c.name?'other':'narrator';
-   bg.hidden=id!=='go'&&!duet;
+  const switchImage=animate=>{
+   active.classList.toggle('fullPage',!!p.fullscreen);
+   art.className='sceneArt full '+id+(p.black?' stageBlack':'')+(p.fullscreen?' stageFullscreen':'');
+   art.dataset.shot=dream?'daydream':before?p.shot:cg?'cg':'meeting';
+   art.dataset.person=role;art.dataset.cg=cg;art.dataset.layout=shown?shown+'-only':'empty';
+   bg.hidden=!!(p.black||p.fullscreen||cg);
    if(!bg.hidden)swap(bg,backdrop,'./media/bridge.webp');
-   if(showPartner)swap(actor,subject,id==='go'?partner(c):wish?'./media/'+id+'.webp':'');
-   reel(art,movie,p.rate);
+   slot.hidden=!shown;slot.dataset.role=shown;
+   lead.hidden=shown!=='lead';lead.className='standingLead face-'+expression;
+   other.hidden=shown!=='other';
+   if(!other.hidden)swap(other,subject,partner(c));
+   cgViewport.hidden=!cg;
+   let cameraFrom;
+   if(animate&&cg&&oldCG===cg&&oldFocus!==focus){
+    const style=getComputedStyle(medium);
+    cameraFrom={transform:style.transform,transformOrigin:style.transformOrigin}
+   }
+   medium.dataset.focus=focus;medium.style.transform=lens[0]===1?'none':'scale('+lens[0]+')';
+   medium.style.transformOrigin=lens[1]+'% '+lens[2]+'%';
+   if(poster)swap(still,'./media/'+poster+'.webp');
+   reel(medium,clip,p.rate);
+   if(!animate)return null;
+   if(cameraFrom){
+    const style=getComputedStyle(medium);
+    return animate(medium,cameraFrom,{transform:style.transform,transformOrigin:style.transformOrigin},900)
+   }
+   if(cg&&oldCG!==cg)return animate(cgViewport,{opacity:0},{opacity:1},500);
+   if(shown&&oldRole!==shown)return animate(slot,{opacity:0},{opacity:1},160);
+   return null
   };
-  runFX(active,p,switchImage);previous=p
+  runFX(active,previous===p?{...p,fx:[]}:p,switchImage,previous,!!oldCG&&!cg);
+  previous=p;previousEcho=echo
  }
- active.classList.toggle('fullPage',!!p.fullscreen);
  ui.innerHTML=html;
 }

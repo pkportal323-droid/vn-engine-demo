@@ -26,16 +26,16 @@ test('旧保存や途中で切断された本文は読めるが、推測で作�
  assert.ok(!JSON.stringify(payload.contents).includes(legacy));assert.ok(!JSON.stringify(payload.contents).includes('最後の行が途切れる'));
  assert.ok(payload.contents.some(c=>c.role==='model'&&c.parts[0].text.includes('[剛志] [main] [neutral]')));
 });
-test('対面の導入は全員、場所→見つける→二人の立ち絵。再会でも急に人物を出さない',()=>{
+test('対面の導入は全員、場所→見つける→主人公左／相手右を一人ずつ。再会でも急に人物を出さない',()=>{
  for(const c of cast){
   const s=opening(c.id),p=s.scene.pages;
   assert.equal(p[0].shot,'establish');assert.ok(p[0].hidden&&p[0].leadHidden);
   assert.ok(p[0].fx.some(x=>x.name==='fade_from_black'));
   assert.equal(p[1].shot,'notice');assert.ok(p[1].hidden&&p[1].leadHidden);
-  assert.equal(p[2].shot,'duet');assert.equal(p[2].speaker,'主人公');
-  assert.equal(p.at(-1).shot,'duet');assert.equal(p.at(-1).speaker,c.name);
+  assert.equal(p[2].shot,'meeting');assert.equal(p[2].portrait,'lead');assert.equal(p[2].speaker,'主人公');
+  assert.equal(p.at(-1).shot,'meeting');assert.equal(p.at(-1).portrait,'other');assert.equal(p.at(-1).speaker,c.name);
   advanceDay(s);s.phase='hub';begin(s,c.id);
-  assert.deepEqual(s.scene.pages.map(p=>p.shot),['establish','notice','duet'])
+  assert.deepEqual(s.scene.pages.map(p=>p.shot),['establish','notice','meeting'])
  }
 });
 test('履歴編集で分岐する時と再会で、確定済みの同じ相手の生の contents を保持する',()=>{

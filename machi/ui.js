@@ -1,6 +1,5 @@
-import {leadFaces} from './scene.js?v=8';
-import {frame,profileLine} from './opening.js?v=8';
-import {cast,byId,tags} from './story.js?v=8';
+import {frame,profileLine} from './opening.js?v=10';
+import {cast,byId,tags} from './story.js?v=10';
 import {labelFor} from './gemini.js?v=8';
 import {paths} from './icons.js';
 
@@ -43,13 +42,13 @@ export function title(saved){
  ${btn('settings',icon('gear',17)+'設定','glass titleSettings')}
  <footer>${controls}</footer></div>`
 }
-export function narrative(s,auto){
+export function narrative(s,auto,still=false){
  const intro=s.phase==='intro',cards=s.candidates,f=frame(s);
  const hud=[['log','LOG','履歴'],['save','SAVE','セーブ'],['auto','AUTO','自動送り'],['double','SKIP','アプリまでスキップ'],['menu','MENU','メニュー']];
  const chapter=intro?'序章':s.day+'日目・朝';
  const name=f.who?`<b class="openingName">${esc(f.who)}</b>`:'';
  const message=f.notify?`<div class="notice"><div>${brand}<small>たった今</small></div><div><strong>${cards.length?'今朝のマッチングは '+cards.length+' 件です。':'今朝の新しいマッチングは０件です。'}</strong><span class="bunch">${cards.map(id=>portrait(id)).join('')}</span></div></div>`:'';
- const bio=f.bio||f.draft?`<div class="introBio ${f.draft?'composing':'written'}"><div>${brand}<b>ひとこと</b></div>${f.draft?'<p data-trial aria-hidden="true"></p>':'<p data-letters>'+esc(f.bio)+'</p>'}</div>`:'';
+ const bio=f.bio||f.draft?`<div class="introBio ${f.draft?'composing':'written'}"><div>${brand}<b>ひとこと</b></div>${f.draft?(still?'<p class="draftRest"><span>恋人募集中</span> → <span>友だちから</span><br>どちらも書き直した。</p>':'<p data-trial aria-hidden="true"></p>'):'<p data-letters>'+esc(f.bio)+'</p>'}</div>`:'';
  const end=f.last&&!intro?'アプリを開く':'';
  const page=`${name}<p data-letters>${esc(f.copy)}</p><div class="arrowDown"><small>${end}</small>${icon('down',17)}</div>`;
  return `<div class="top"><span class="glass chapter">${chapter}</span><div class="glass tools">${hud.map(([id,label,title])=>btn(id,icon(id,17)+'<small>'+label+'</small>',id==='auto'&&auto?'on':'','aria-label="'+title+'"'+(id==='auto'?' aria-pressed="'+auto+'"':''))).join('')}</div></div>
@@ -128,10 +127,6 @@ export function play(s,v){
  const suffix=kind==='action'?'行動':kind==='thought'?'心の声':kind==='whisper'?(p.to?esc(p.to)+'に小声で':'小声'):'';
  const quote=kind==='thought'?['（','）']:['「','」'];
  const letter=v.echo?esc(v.echo):(who&&!p.continued?quote[0]:'')+esc(p.text)+(who&&!p.more?quote[1]:'');
- const self=!!p.cg&&!p.fullscreen&&!p.black&&!p.leadHidden&&!p.shot&&(who==='主人公'||p.leadVisible);
- const pose=['left','center','right'].includes(p.leadPosition)?p.leadPosition:'left';
- const face=leadFaces.includes(p.leadEmotion)?p.leadEmotion:'neutral';
- const cut=self?`<span class="leadBust at-${pose} face-${face}" role="img" aria-label="主人公"></span>`:'';
  const mark=who?`<span class="speakerTag">${who}${suffix?'<small>'+suffix+'</small>':''}</span>`:'';
  const label=({'gemini-flash-lite-latest':'Lite','gemini-3.5-flash-lite':'3.5 Lite','gemini-3.8-flash':'3.8 Flash','gemini-4-hydrogen':'Hydrogen'})[v.model]||pretty(v.model);
  const model=btn('models',icon('tune',13)+'<span>'+(v.online?label:'体験版')+'</span>'+icon('down',11),'tinyModel','aria-label="生成モデルを選ぶ"');
@@ -143,7 +138,7 @@ export function play(s,v){
  const tint=who==='主人公'?'me':who?c.id:'narrator';
  const roleClass=`kind-${kind} tone-${tint}`;
  const next=last?(v.pending?'<i class="typing" aria-label="次の行を受信中"></i>':''):icon('down',17);
- const story=`<div class="storyWindow ${roleClass} ${p.fullscreen?'fullText':''} ${self?'withBust':''} ${ready?'hasPick':''}">${cut}${mark}<div class="storyText scroll" role="button" tabindex="0"${ready?'':' data-advance="1"'}><p${v.echo?'':' data-letters'}>${letter}</p></div><div class="lineEnd">${next}</div></div>`;
- return header+btn('next','',ready?'touchNext finalTouch':'touchNext','aria-label="読み進める"')+story+actionPanel+
+ const story=`<div class="storyWindow ${roleClass} ${p.fullscreen?'fullText':''} ${ready?'hasPick':''}">${mark}<div class="storyText scroll" role="button" tabindex="0"${ready?'':' data-advance="1"'}><p${v.echo?'':' data-letters'}>${letter}</p></div><div class="lineEnd">${next}</div></div>`;
+ return header+(ready?'':btn('next','','touchNext','aria-label="読み進める"'))+story+actionPanel+
    btn('restoreUI','','restoreUI','aria-label="文字を表示"')
 }
