@@ -194,3 +194,36 @@ test('再会した次の朝は、相手ごとに異なる場面を思い返す�
  }
  assert.equal(words.size,6);
 });
+
+test('改ページは約物、日本語の結合文字、末尾20文字未満を置き去りにしない',async()=>{
+ const {paginate}=await import('../scene.js');
+ for(const group of ['…？」「','……','――','。','、ちょっと','は\u3099','👨🏽‍💻','☕️','🧑‍🤝‍🧑']){
+  for(let n=61;n<295;n+=3){
+   const x='文'.repeat(n)+group+'先'.repeat(n%69+17)+'。',p=paginate(x);
+   assert.equal(p.join(''),x);assert.ok(p.every(q=>graphemes(q).length<=109));
+   assert.deepEqual(p.flatMap(graphemes),graphemes(x));
+   if(p.length>1)assert.ok(graphemes(p.at(-1)).length>=20);
+   for(let i=1;i<p.length;i++){
+    assert.doesNotMatch(p[i],/^[。、！？）」』っょ]/u);
+    assert.doesNotMatch(p[i-1],/[「『（]$/u);
+    if(/[―…]$/u.test(p[i-1]))assert.doesNotMatch(p[i],/^[―…]/u);
+   }
+  }
+ }
+});
+test('句読点が続いても最後まで一度に打ち、間は一度だけ置く',()=>{
+ for(const end of ['……','！？','。」','……？」','、』']){
+  const p=planText('前'+end+'後',40);
+  for(let i=2;i<p.length-1;i++)assert.equal(p[i].at-p[i-1].at,25);
+  assert.ok(p.at(-1).at-p.at(-2).at>25&&p.at(-1).at-p.at(-2).at<=105)
+ }
+});
+test('序章で保存した一言と主人公の見た目。旧版の一言は変更しない',async()=>{
+ const {hub}=await import('../ui.js');
+ const s=newStory();s.phase='hub';s.tags=['筋トレ','読書'];
+ const panel=localTags=>hub(s,{tab:'own',localTags});
+ assert.match(panel(['筋トレ']),/餃子のうまい店.*ひとりじゃ/s);
+ assert.match(panel(['筋トレ']),/未保存　1 \/ 3/);assert.doesNotMatch(panel(['読書','筋トレ']),/未保存/);
+ assert.deepEqual(s.tags,['筋トレ','読書']);delete s.opening;
+ assert.match(panel(s.tags),/まずは、会ってみたいです/);assert.doesNotMatch(panel(s.tags),/餃子のうまい店/);
+});

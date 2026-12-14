@@ -194,7 +194,8 @@ nav i{position:absolute;top:9px;left:calc(50% + 10px);border-radius:20px;width:1
 .tagHead{margin:9px 0 12px;font-size:14px}.tagHead b{font-size:17px;color:var(--hot)}
 .tagGrid{gap:10px}
 .tagGrid button{border:1px solid #d8dfe8;border-radius:32px;color:var(--slate);font-size:clamp(11px,3.3cqw,14px);height:48px;background:#fff;gap:5px;white-space:nowrap}
-.tagGrid .chosen{background:var(--light);border-color:#fb658b;color:var(--hot)}
+.tagGrid [aria-pressed=false] svg{display:none}
+.tagGrid [aria-pressed=true]{background:var(--light);border-color:#fb658b;color:var(--hot)}
 .tagGrid+.guidance{text-align:left;margin:18px 0 7px}
 .hubBody h4{display:flex;align-items:center;gap:9px}
 .profile{flex:1;background:white}

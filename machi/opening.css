@@ -71,13 +71,76 @@
 .paceRow label{font-size:17px;font-weight:800}
 .paceRow select{width:60%;appearance:auto;padding:10px;border:1px solid #c9d4e3;border-radius:13px;background:#f7f9fb;line-height:1.45}
 .paceHint{margin-bottom:15px}
-.myName{display:flex;align-items:center;gap:14px}
-.myName h2{font-size:22px;margin-bottom:3px}
-.myName strong{font-size:14px}
-.myName small{margin-left:5px}
-.myPortrait{width:72px;aspect-ratio:1;overflow:hidden;border-radius:24px;border:1px solid #c2d2df;background:linear-gradient(#9bcbeb,#f9e3cc)}
-.myPortrait img{width:100%;height:100%;object-fit:cover}
-.myName+.sub{margin-top:14px}
+.ownProfile{container:bio / size;padding-block:clamp(10px,3.2cqw,18px)}
+.myName{
+ display:flex;align-items:center;gap:12px;isolation:isolate;overflow:hidden;position:relative;
+ min-height:clamp(92px,24cqh,159px);padding-right:10px;border:1px solid #e1e4ea;border-radius:22px;
+ background:linear-gradient(100deg,transparent 10%,#fff9f6 45%,#fff 95%),url(./media/morning.webp) 0 39%/60% auto no-repeat #fff;
+ box-shadow:0 3px 12px #1922400c
+}
+.myName strong{font-size:18px}.myName small{margin-left:4px;font-weight:600;color:var(--slate);font-size:12px}
+.myPortrait{width:35%;align-self:stretch;position:relative;flex:none}
+.myPortrait img{
+ position:absolute;left:54%;bottom:0;transform:translateX(-50%);height:95%;width:auto;max-width:145%;
+ object-fit:contain;object-position:bottom center
+}
+.myBio{position:relative}
+.myBio p{white-space:pre-line;line-break:strict;margin-top:6px;line-height:1.62;font-size:clamp(12px,3.73cqw,14px)}
+.ownProfile .tagHead{margin:24px 0 15px}
+.ownProfile h2{font-size:19px}
+.ownProfile .tagHead b{font-size:15px;white-space:nowrap}
+.ownProfile .guidance{min-height:3.3em;line-height:1.65}
+.ownProfile .tagHint{display:none}
+.tomorrow{display:flex;align-items:center;justify-content:center;gap:6px;margin:8px auto 12px;color:var(--slate);font-size:12px}
+.tomorrow svg{color:#cf5b0d}
+@container bio (max-height:598px){
+ .myName{min-height:clamp(88px,22cqh,111px)}
+ .myName strong{font-size:16px}
+ .myName p{margin-top:2px;font-size:12px}
+ .ownProfile .tagHead{margin:13px 0 10px}
+ .ownProfile h2{font-size:17px}
+ .ownProfile .tagGrid{gap:6px}
+ .ownProfile .tagGrid button{height:42px}
+ .ownProfile .guidance{margin:10px 0 3px;line-height:1.52;min-height:3.04em;font-size:12px}
+ .tomorrow{margin:7px auto}
+ .ownProfile .cta{min-height:46px}
+}
+@container bio (max-height:493px){
+ .myName{min-height:80px;gap:10px;border-radius:15px}
+ .myPortrait{width:31%}
+ .ownProfile .tagHead{margin:8px 0 5px}
+ .ownProfile .tagGrid{gap:5px}
+ .ownProfile .tagGrid button{height:38px}
+ .ownProfile .guidance{margin:7px 0 0}
+ .tomorrow{margin:4px auto 6px}
+}
+@container bio (max-height:430px){
+ .myName{min-height:69px}
+ .myName p{line-height:1.37}
+ .ownProfile .tagHead{margin:4px 0}
+ .ownProfile .tagHead b{font-size:13px}
+ .ownProfile .guidance{font-size:11.5px}
+ .ownProfile .tagGrid button{height:35px}
+ .tomorrow{margin-top:1px}
+ .ownProfile .cta{min-height:44px;padding-block:6px}
+}
+@container bio (max-height:398px){
+ .ownProfile .guidance,.tomorrow{display:none}
+ .ownProfile .tagHint{display:block;margin:7px auto 9px;font-size:12px;color:var(--slate);line-height:1.55}
+ .ownProfile .tagGrid button{height:37px}
+ .ownProfile .tagHead{margin:10px 0 7px}
+}
+@container bio (max-height:363px){
+ .ownProfile .tagHead{margin:6px 0}
+ .ownProfile .tagGrid{gap:4px}
+ .ownProfile .tagGrid button{height:34px}
+ .ownProfile .tagHint{margin:5px auto 6px}
+}
+@container bio (max-height:338px){
+ .ownProfile .tagHead{margin:4px 0}
+ .ownProfile .tagGrid button{height:32px}
+ .ownProfile .tagHint{margin:4px auto}
+}
 /* Change a sprite's atlas position, not its image, so expressions cannot flash. */
 .leadBust{
  display:block;position:absolute;z-index:0;bottom:100%;width:clamp(107px,33cqw,158px);aspect-ratio:1;
@@ -125,7 +188,6 @@
  .openingUI .dialog.narrative p{font-size:14px;line-height:1.7}
  .introBio{left:6%;width:88%;padding:12px 15px;bottom:calc(var(--bottom) + clamp(164px,22.8%,202px) + 34px)}
  .connecting .bridgeLine{padding-inline:15px}
- .myName h2{font-size:20px}
 }
 @media(max-height:610px){
  .connecting .bridgeLine{min-height:135px;padding-block:23px 14px}

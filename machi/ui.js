@@ -1,7 +1,7 @@
-import {leadFaces} from './scene.js?v=6';
-import {frame} from './opening.js?v=6';
-import {cast,byId,tags} from './story.js?v=6';
-import {labelFor} from './gemini.js?v=6';
+import {leadFaces} from './scene.js?v=7';
+import {frame,profileLine} from './opening.js?v=7';
+import {cast,byId,tags} from './story.js?v=7';
+import {labelFor} from './gemini.js?v=7';
 import {paths} from './icons.js';
 
 export const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -71,13 +71,25 @@ function grid(s,filter){
  `<span class="stamp ${s.met[c.id]?'green':s.likes.includes(c.id)?'liked':''}">${s.likes.includes(c.id)?icon('like',15):status(s,c.id)}</span><div class="tileText"><strong>${c.name}<small>${c.age}</small></strong>${c.place}</div>`,'tileBtn')).join('')}</div>
  <p class="guidance">プロフィールを開いて、気になる人にいいね。<br>明日の候補に少しだけ選ばれやすくなります。</p>`:empty('まだ誰もいません',filter==='liked'?'今朝の候補以外の人に、いいねができます。':'一度会うと、こちらにも表示されます。',filter==='liked'?'like':'people')}`;
 }
-function own(localTags){
- return `<div class="myName"><div class="myPortrait">${image('player','selfArt')}</div><div><h2>プロフィール更新</h2><strong>主人公 <small>32歳</small></strong></div></div><p class="sub">自分に合うタグを、3つまで選んでください。</p>
- <div class="tagHead"><strong>今の自分</strong><b>${localTags.length} / 3</b></div>
- <div class="tagGrid">${tags.map((t,i)=>btn('tag:'+i,(localTags.includes(t)?icon('yes',15):'')+t,localTags.includes(t)?'chosen':'','aria-pressed="'+localTags.includes(t)+'"')).join('')}</div>
- <p class="guidance rose">${localTags.length===3?'入れ替えるには、選んだタグをタップして外してください。':'共通のタグがある相手が、少しだけ候補に入りやすくなります。'}</p>
- <hr><h4>${icon('sun')} 明日の朝から反映されます</h4><p class="sub">今日の候補は変わりません。</p>
- <div class="grow"></div>${cta('saveTags','この内容で保存','yes')}`;
+function tagCount(s,picked){
+ const changed=s.tags.length!==picked.length||picked.some(x=>!s.tags.includes(x));
+ return (changed?'未保存　':'')+picked.length+' / 3'
+}
+const tagTip=picked=>picked.length===3?'タグを入れ替えるには、選んだものをもう一度タップ。':'タグは3つまで。共通点があると、少し出会いやすくなります。';
+// Keep the portrait, scroll and keyboard focus while toggling tags.
+export function refreshTags(root,s,picked){
+ root.querySelector('.tagGrid').querySelectorAll('button').forEach((b,i)=>b.setAttribute('aria-pressed',String(picked.includes(tags[i]))));
+ root.querySelector('.tagHead b').textContent=tagCount(s,picked);
+ root.querySelector('.ownProfile .guidance').textContent=tagTip(picked)
+}
+function own(s,picked){
+ return `<div class="myName"><div class="myPortrait">${image('player','selfArt')}</div><div class="myBio"><strong>主人公 <small>32歳</small></strong><p>${esc(profileLine(s))}</p></div></div>
+ <div class="tagHead"><h2>プロフィール更新</h2><b aria-live="polite">${tagCount(s,picked)}</b></div>
+ <div class="tagGrid">${tags.map((t,i)=>btn('tag:'+i,icon('yes',15)+t,'','aria-pressed="'+picked.includes(t)+'"')).join('')}</div>
+ <p class="guidance">${tagTip(picked)}</p>
+ <p class="tagHint">同じタグの人と会いやすく。明日の朝から反映。</p>
+ <div class="grow"></div><p class="tomorrow">${icon('sun',15)} 明日の朝から反映されます</p>
+ ${cta('saveTags','この内容で保存','yes')}`;
 }
 const dayNum=s=>`<span class="day">${icon('sun',15)} ${s.day}日目・朝</span>`;
 export function hub(s,v){
@@ -90,7 +102,7 @@ export function hub(s,v){
  <div class="grow listGap"></div>
  ${btn('finish',icon('xday',18)+'今日は何もしない','outline')}`;
  return `<div class="app full"><header>${brand}${dayNum(s)}${btn('menu',icon('menu',19),'hubMenu','aria-label="ゲームメニュー"')}</header>
- <div class="hubBody scroll ${gridView?'gridView':edit?'':'meetingList'}">${gridView?grid(s,v.filter):edit?own(v.localTags):list}</div>
+ <div class="hubBody scroll ${gridView?'gridView':edit?'ownProfile':'meetingList'}">${gridView?grid(s,v.filter):edit?own(s,v.localTags):list}</div>
  <nav>${[['grid','city','ロケーション'],['match','meet','マッチング'],['chat','chat','チャット'],['own','me','プロフィール']].map(([k,i,title])=>btn('tab:'+k,icon(i,24)+title+(k==='match'&&s.candidates.length?'<i>'+s.candidates.length+'</i>':''),v.tab===k?'on':'','aria-current="'+(v.tab===k?'page':'false')+'"')).join('')}</nav></div>`;
 }
 export function profile(s,id){

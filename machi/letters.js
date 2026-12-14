@@ -15,16 +15,20 @@ export function paceFrom(value,reduced=false){
  return Number.isInteger(value)&&value>=10&&value<=100?value:40;
 }
 export function planText(text,cps){
- let at=0,end=0;
- return graphemes(text).map(ch=>{
+ const chars=graphemes(text);
+ let at=0,end=0,hold=0;
+ return chars.map((ch,i)=>{
   end+=ch.length;
   const p={at:Math.round(at),end};
   if(cps){
-   const pause=/[。！？\n]/u.test(ch)?80:/[、，…]/u.test(ch)?43:0;
-   at+=1000/cps+pause*Math.min(1,40/cps);
+   hold=Math.max(hold,/[。！？!?\n]/u.test(ch)?80:/[、，…‥]/u.test(ch)?43:0);
+   at+=1000/cps;
+   if(hold&&!/^[。！？!?、，…‥」』）】”]/u.test(chars[i+1]||'')){
+    at+=hold*Math.min(1,40/cps);hold=0
+   }
   }
-  return p;
- });
+  return p
+ })
 }
 export function positionAt(plan,t){
  let l=0,r=plan.length;

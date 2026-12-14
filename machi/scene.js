@@ -1,3 +1,4 @@
+import {graphemes} from './letters.js?v=7';
 // Streaming subset of the original scene language. No eval or script routing.
 export const leadFaces=['neutral','smile','serious','embarrassed','flustered','angry'];
 const isLead=who=>['主人公','俺','自分','あなた','player','me'].includes(who);
@@ -5,17 +6,36 @@ export const effects=['fade_from_black','fade_to_black','flash','screen_shake','
 export const movies={riverside:{poster:'bench',base:'riverside'}};
 const unquote=s=>s.trim().replace(/^"([\s\S]*)"$/u,'$1').replace(/^「([\s\S]*)」$/u,'$1').replace(/^“([\s\S]*)”$/u,'$1').trim();
 const forbidden=/[<>\[\]]/;
+// Kinsoku is applied at page boundaries; CSS still handles line breaks.
+const opening=/^[「『（【《〈〔｛“‘(]/u;
+const trailing=/^[。、，．：；！？?!,.:;」』）】》〉〕｝”’ー〜ぁぃぅぇぉっゃゅょゎァィゥェォッャュョヮヵヶ]/u;
+const joined=/^[…‥―—]/u;
+function boundary(chars,n){
+ const a=chars[n-1],b=chars[n];
+ if(opening.test(a)||trailing.test(b)||(joined.test(a)&&joined.test(b)))return 0;
+ if(/^[。！？…‥.!?」』）】”]/u.test(a))return 4;
+ if(/^[、，,：；]/u.test(a))return 3;
+ if(/\s/u.test(a))return 2;
+ return /[A-Za-z0-9]/.test(a)&&/[A-Za-z0-9]/.test(b)?0:1;
+}
 export function paginate(text){
- const chars=Array.from(text),pages=[];
- // A sentence that fits in the six-line window stays on the same page.
+ const chars=graphemes(text),pages=[];
  for(let i=0;i<chars.length;){
-  let size=Math.min(106,chars.length-i);
-  if(i+size<chars.length){
-   for(let j=size;j>=60;j--)if(/[。！？…」』.!?]/u.test(chars[i+j-1])){size=j;break}
-   if(size===106)for(let j=size;j>=76;j--)if(/[、，,]/u.test(chars[i+j-1])){size=j;break}
-   while(i+size<chars.length&&size<109&&/[。！？」』、，）】]/u.test(chars[i+size]))size++;
+  const left=chars.length-i;
+  if(left<=109){pages.push(chars.slice(i).join(''));break}
+  // Favor sentence endings, while avoiding a tap just to read "た。".
+  const max=Math.min(109,left-20),min=left<=218?Math.max(60,left-109):60;
+  const target=Math.min(max,Math.max(min,Math.min(106,left-28)));
+  let best=0,score=0;
+  for(let size=max;size>=60;size--){
+   const value=boundary(chars,i+size);
+   if(!value||(value<4&&size<76)||(value===1&&size>target))continue;
+   const rank=value+(size>=min?5:0);
+   if(rank<=score)continue;
+   best=size;score=rank;if(rank===9)break
   }
-  pages.push(chars.slice(i,i+size).join(''));i+=size;
+  if(!best)best=target;
+  pages.push(chars.slice(i,i+best).join(''));i+=best
  }
  return pages;
 }

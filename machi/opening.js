@@ -1,4 +1,4 @@
-import {commonIntro,morning} from './story.js?v=6';
+import {commonIntro,morning} from './story.js?v=7';
 export const legacyIntro=commonIntro;
 // A saved step from the original three-page opening keeps its original meaning.
 export const prologue=[
@@ -15,6 +15,9 @@ export const prologue=[
 ];
 // Link the cursor in the fictional phone to the visible narration. No extra
 // timers: changing speed, opening the log or revealing a page stays in sync.
+export function profileLine(s){
+ return s.opening===4?prologue.at(-1).bio:legacyIntro.at(-1).slice(1,-1);
+}
 export function trialLine(visible){
  const at=visible.lastIndexOf('「');
  if(at<0)return '';

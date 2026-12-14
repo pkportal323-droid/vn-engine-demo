@@ -1,10 +1,10 @@
-import {frame,trialLine,prepareOpening,setOpeningArt} from './opening.js?v=6';
-import {createWriter,paceFrom} from './letters.js?v=6';
-import {defaultActions} from './scene.js?v=6';
-import {paint,leave,prepare,resumeMovie} from './stage.js?v=6';
-import {byId,tags,newStory,addLog,begin,advanceDay,bookTurn,demoTurn,makePayload,SceneReader,draftLike,rewind,syncTurn,upgradeLog,cast} from './story.js?v=6';
-import {defaults,labelFor,allowedModel,pacificDay,fetchModels,generate} from './gemini.js?v=6';
-import {esc,icon,btn,cta,line,storyLog,title,narrative,hub,profile,promise,play} from './ui.js?v=6';
+import {frame,trialLine,prepareOpening,setOpeningArt} from './opening.js?v=7';
+import {createWriter,paceFrom} from './letters.js?v=7';
+import {defaultActions} from './scene.js?v=7';
+import {paint,leave,prepare,resumeMovie} from './stage.js?v=7';
+import {byId,tags,newStory,addLog,begin,advanceDay,bookTurn,demoTurn,makePayload,SceneReader,draftLike,rewind,syncTurn,upgradeLog,cast} from './story.js?v=7';
+import {defaults,labelFor,allowedModel,pacificDay,fetchModels,generate} from './gemini.js?v=7';
+import {esc,icon,btn,cta,line,storyLog,title,narrative,hub,profile,promise,play,refreshTags} from './ui.js?v=7';
 
 const $=sel=>document.querySelector(sel);
 const stage=$('#stage'),sheets=$('#sheets'),note=$('#toast');
@@ -30,7 +30,7 @@ function put(k,o){
 }
 // No import, trace, special persistence or editor in a normal launch.
 const development=new URLSearchParams(location.search).get('debug')==='1';
-const lab=development?(await import('./debug.js?v=6')).createDebug({
+const lab=development?(await import('./debug.js?v=7')).createDebug({
  show,toast,getSettings:()=>({first:pref,selected:picks.slice(),model:v.model}),sensitiveValue:guard
 }):null;
 const devLink=()=>lab?line('dev:open','開発モード','tune','本文確認・プロンプト・設定コピー'):'';
@@ -56,7 +56,7 @@ function getSave(k='auto'){
  if(guard(JSON.stringify(d)))return null;
  return item;
 }
-function save(){if(s)put('auto',snapshot())}
+function save(){if(s)return put('auto',snapshot())}
 function resetView(){
  lastReadTap=null;draftCursor=null;writer.reset();
  auto=false;v.tab='match';v.detail=null;v.filter='all';v.localTags=s?.tags.slice()||[];
@@ -171,7 +171,7 @@ function finish(){
  });
 }
 function openTab(id){
- v.tab=id;v.detail=null;v.filter='all';v.localTags=s.tags.slice();render();
+ v.tab=id;v.detail=null;v.filter='all';render();
 }
 function menu(){
  show('menu','メニュー',devLink()+line('save','セーブ・ロード','save')+line('log','履歴','log')+line('settings','設定','gear')+line('title','タイトルへ','home','ここまで自動保存されます。'),'menu');
@@ -463,9 +463,13 @@ function dispatch(action){
    const t=tags[n],picked=v.localTags;
    if(picked.includes(t))v.localTags=picked.filter(a=>a!==t);
    else if(picked.length<3)picked.push(t);else{toast('選べるタグは3つまでです。');return}
-   const pos=$('.hubBody').scrollTop;render();$('.hubBody').scrollTop=pos;break
+   refreshTags(stage,s,v.localTags);break
   }
-  case 'saveTags':s.tags=v.localTags.slice();save();toast('保存しました。明日の朝から反映されます。');break;
+  case 'saveTags':{
+   s.tags=v.localTags.slice();refreshTags(stage,s,v.localTags);
+   if(save())toast('保存しました。明日の朝から反映されます。');
+   break
+  }
   case 'person':tabScroll=$('.hubBody').scrollTop;v.detail=value;render();break;
   case 'back':v.detail=null;render();$('.hubBody').scrollTop=tabScroll;break;
   case 'like':draftLike(s,value);changed();toast(s.likes.includes(value)?'いいねしました。':'いいねを取り消しました。');break;

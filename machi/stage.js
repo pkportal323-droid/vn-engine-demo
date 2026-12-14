@@ -1,5 +1,5 @@
-import {byId} from './story.js?v=6';
-import {effects,movies,leadFaces} from './scene.js?v=6';
+import {byId} from './story.js?v=7';
+import {effects,movies,leadFaces} from './scene.js?v=7';
 const assets=new Map();
 let active=null,previous=null,animations=[],curtainTimer=0;
 const reduced=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
