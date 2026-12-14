@@ -31,9 +31,12 @@
   radial-gradient(ellipse at 18% 71%,#53647955,transparent 48%),linear-gradient(145deg,#101f34,#0b1220 76%)
 }
 .sceneArt .portraitSlot{
- --size:min(102cqw,73cqh);position:absolute;bottom:max(var(--bottom),calc(var(--textH) + var(--bottom) - 25px));
- width:var(--size);height:var(--size);transform:translateX(-50%);pointer-events:none;
- filter:drop-shadow(0 5px 7px #040b1d66)
+ --size:min(102cqw,73cqh);
+ --lift:max(var(--bottom),calc(var(--textH) + var(--bottom) - 25px));
+ position:absolute;bottom:var(--lift);
+ /* It is a square, with an upper limit below the toolbar on short screens. */
+ width:auto;aspect-ratio:1;height:min(var(--size),max(0px,calc(100cqh - var(--lift) - var(--top) - 33px)));
+ transform:translateX(-50%);pointer-events:none;filter:drop-shadow(0 5px 7px #040b1d66)
 }
 .portraitSlot[data-role=lead]{left:30%}
 .portraitSlot[data-role=other]{left:70%}
@@ -49,11 +52,27 @@
 .cgViewport .background{object-fit:cover;object-position:center}
 .cgViewport .cgStill{z-index:0}
 .cgViewport .reel{z-index:1;transition:none}
+
+/* A final full-screen paragraph and its choices share the available height. */
+.fullPage .sceneUI:has(>.fullText+.pickDock:not(.writing)){
+ display:flex;flex-direction:column;gap:12px;
+ padding:calc(var(--top) + 46px) var(--sides) var(--bottom)
+}
+.fullPage .sceneUI:has(>.fullText>.speakerTag):has(>.pickDock:not(.writing)){
+ padding-top:calc(var(--top) + 62px)
+}
+.fullPage .fullText:has(+.pickDock:not(.writing)){
+ position:relative;inset:auto;width:auto;height:auto;flex:1;min-height:0
+}
+.fullPage .fullText+.pickDock:not(.writing){
+ position:relative;inset:auto;
+ /* Let the choices use spare height while reserving the long paragraph. */
+ max-height:clamp(46%,calc(100% - 224px),54%);flex:none;margin-inline:2.2%
+}
 @container (max-height:560px){
- .sceneArt .portraitSlot{--size:min(93cqw,66cqh);bottom:max(30px,calc(var(--textH) + var(--bottom) - 22px))}
+ .sceneArt .portraitSlot{--lift:max(30px,calc(var(--textH) + var(--bottom) - 22px))}
 }
 @container (max-height:410px){
- .sceneArt .portraitSlot{--size:min(58cqw,74cqh)}
  .arrivalWords{bottom:calc(var(--bottom) + 8cqh)}
 }
 

@@ -4,7 +4,7 @@ export const defaults=['gemini-4-hydrogen','gemini-3.8-flash','gemini-flash-lite
 export const names={'gemini-4-hydrogen':'4 Hydrogen','gemini-3.8-flash':'3.8 Flash','gemini-flash-lite-latest':'Flash-Lite Latest','gemini-3.5-flash-lite':'3.5 Flash-Lite'};
 export function labelFor(id){return names[id]||id.replace(/^gemini-/,'').replace(/-/g,' ')}
 export function allowedModel(id){return typeof id==='string'&&/^gemini-[a-z0-9][a-z0-9_.-]{0,84}$/i.test(id)&&!/(?:imagen|image|vision|tts|robotics|audio|embedding|computer-use|live|transcribe|deep-research|translate|realtime)/i.test(id)}
-export class ApiFault extends Error{constructor(code){super(code);this.code=code}}
+export class ApiFault extends Error{constructor(code,status){super(code);this.code=code;if(code==='network'&&[502,503,504].includes(status))this.temporaryService=true}}
 const root='https://generativelanguage.googleapis.com/v1beta/models';
 async function call(path,key,payload,signal,send,trace=null,stream=null){
  if(!key||/[\s\u0000-\u001f]/.test(key)||key.length>512)throw new ApiFault('key');
@@ -22,7 +22,7 @@ async function call(path,key,payload,signal,send,trace=null,stream=null){
   if(!res.ok){
    let reason='';
    if(res.status===400){try{const j=await res.json();reason=j.error?.details?.[0]?.reason||''}catch{}}
-   throw new ApiFault(res.status===429?'quota':res.status===404?'missing':[401,403].includes(res.status)||reason.includes('API_KEY')||(!payload&&res.status===400)?'key':res.status===400?'request':'network')
+   throw new ApiFault(res.status===429?'quota':res.status===404?'missing':[401,403].includes(res.status)||reason.includes('API_KEY')||(!payload&&res.status===400)?'key':res.status===400?'request':'network',res.status)
   }
   if(stream)return await stream(res);
   return await res.json()
@@ -53,7 +53,7 @@ export async function fetchModels(key,send=fetch,signal=null){
 function eventText(obj,key){
  if(obj.error){
   const n=Number(obj.error.code);
-  throw new ApiFault(n===429?'quota':n===401||n===403?'key':n===404?'missing':'network');
+  throw new ApiFault(n===429?'quota':n===401||n===403?'key':n===404?'missing':'network',n);
  }
  const candidate=obj.candidates?.[0];
  const end=candidate?.finishReason;

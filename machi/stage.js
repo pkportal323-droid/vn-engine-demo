@@ -1,5 +1,5 @@
-import {byId} from './story.js?v=17';
-import {effects,movies,stills,leadFaces,portraitOf} from './scene.js?v=11';
+import {byId} from './story.js?v=48';
+import {effects,movies,stills,leadFaces,portraitOf} from './scene.js?v=48';
 const assets=new Map(),swaps=new WeakMap(),deferredCG=new WeakMap();
 let active=null,previous=null,previousEcho=false,animations=[],revision=0;
 const reduced=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -95,12 +95,13 @@ function addCGFrame(viewport){
  frame.innerHTML='<img class="cgStill background" alt="">';
  viewport.append(frame);return frame
 }
-// Keep CG framing on the decoded picture or video, never on a standing figure.
+// A named CG focus anchors the cover crop AND the zoom at the same spot.
+// Cropping around the center first could cut the target out before zooming.
 const lenses={
- wave:{face:[1.46,64,22],hand:[1.5,22,34]},
- runner:{face:[1.48,61,21],hand:[1.52,25,31]},
- doorway:{face:[1.5,61,21]},book:{face:[1.47,56,18],book:[1.62,34,69]},
- roast:{face:[1.47,60,24]},riverside:{lamp:[1.45,100,12]}
+ wave:{face:[1.46,64,19],hand:[1.5,20,34]},
+ runner:{face:[1.48,59,8],hand:[1.52,0,24]},
+ doorway:{face:[1.5,61,10]},book:{face:[1.47,56,9],book:[1.62,29,69]},
+ roast:{face:[1.47,60,9]},riverside:{lamp:[1.45,100,12]}
 };
 const paintedMovie=video=>!!video&&!video.hidden&&video.readyState>=2;
 const nap=ms=>new Promise(done=>setTimeout(done,ms));
@@ -270,10 +271,11 @@ export function paint(stage,s,v,html){
    if(!other.hidden)place(other,subject,partner(c));
    cgViewport.hidden=!cg;
    cgViewport.querySelectorAll('.outgoing').forEach(discardCG);
-   let now=medium,cameraFrom,outgoing=null;
+   let now=medium,cameraFrom,cropFrom,outgoing=null;
    if(animate&&cg&&oldCG===cg&&!waiting&&oldFocus!==focus){
     const style=getComputedStyle(now);
-    cameraFrom={transform:style.transform,transformOrigin:style.transformOrigin}
+    cameraFrom={transform:style.transform,transformOrigin:style.transformOrigin};
+    cropFrom=getComputedStyle(now.querySelector('.cgStill')).objectPosition;
    }
    if(animate&&cg&&oldCG&&oldCG!==cg){
     // Like the old reader: keep the old CG (and its playing video) opaque
@@ -286,10 +288,13 @@ export function paint(stage,s,v,html){
    now.style.opacity=keepCG?'0':'1';
    if(keepCG)deferredCG.set(now,page);else deferredCG.delete(now);
    now.dataset.focus=focus;now.style.transform=lens[0]===1?'none':'scale('+lens[0]+')';
-   now.style.transformOrigin=lens[1]+'% '+lens[2]+'%';
+   const anchor=lens[1]+'% '+lens[2]+'%';
+   now.style.transformOrigin=anchor;
    let still=now.querySelector('.cgStill');
    if(poster)still=swap(still,'./media/'+poster+'.webp','',opaque||oldCG!==cg);
    reel(now,clip,p.rate);
+   const framed=now.querySelectorAll('.cgStill,.reel');
+   for(const picture of framed)picture.style.objectPosition=anchor;
    if(cg&&(oldCG!==cg||recoverCG)){
     const token=revision,video=now.querySelector('video'),delay=opaque?450:650;
     now.style.opacity='0';
@@ -308,19 +313,24 @@ export function paint(stage,s,v,html){
    if(!animate)return null;
    if(cameraFrom){
     const style=getComputedStyle(now);
-    return animate(now,cameraFrom,{transform:style.transform,transformOrigin:style.transformOrigin},900)
+    const camera=animate(now,cameraFrom,{transform:style.transform,transformOrigin:style.transformOrigin},900);
+    const crops=[...framed].map(picture=>animate(picture,{objectPosition:cropFrom},{objectPosition:anchor},900));
+    return Promise.allSettled([camera,...crops].map(animation=>animation.finished));
    }
    if(shown&&oldRole!==shown)return animate(slot,{opacity:0},{opacity:1},160);
    return null
   };
   const effectsDone=runFX(active,previous===p?{...p,fx:[]}:p,switchImage,previous,!!oldCG&&!cg,backdropChanged);
+  // A real reframe is also something to see before the next line. Do not
+  // delay on an unchanged crop, a portrait expression, or a slow zoom cue.
+  const reframed=previous!==p&&cg===oldCG&&!!cg&&!waiting&&oldFocus!==focus;
   if(cut||scriptedCut){
    const asset=poster?'./media/'+poster+'.webp':p.black||p.fullscreen?'':backdrop;
    const picture=asset?Promise.race([preload(asset),nap(1050)]):null;
    // Await the curtain and any already-started dissolve. Only asset loading
    // is bounded; an authored visual transition still gets to finish first.
    const token=revision;
-   ready=Promise.allSettled([effectsDone,picture]).then(async()=>{
+   const settled=Promise.allSettled([effectsDone,picture]).then(async()=>{
     const cgFrame=art.querySelector('.cgMedia:not(.outgoing)');
     if((!cg||deferredCG.has(cgFrame))&&!p.black&&!p.fullscreen&&!keepFallback&&token===revision&&art.isConnected){
      const image=art.querySelector('.sceneBackground');
@@ -335,8 +345,9 @@ export function paint(stage,s,v,html){
     }
     const moving=art.querySelector('.cgMedia:not(.outgoing)')?.getAnimations()||[];
     return Promise.allSettled(moving.map(animation=>animation.finished))
-   })
-  }
+   });
+   ready={settled,reframeOnly:false}
+  }else if(reframed)ready={settled:effectsDone,reframeOnly:true};
   previous=p;previousEcho=echo
  }
  ui.innerHTML=html;return ready;

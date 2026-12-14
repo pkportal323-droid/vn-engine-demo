@@ -13,6 +13,8 @@ export function savedVisual(c,scene){
 }
 const isLead=who=>['主人公','俺','自分','あなた','player','me'].includes(who);
 export const effects=['fade_from_black','fade_to_black','flash','screen_shake','blur','vignette','letterbox','color_grade','focus','pulse','slow_zoom','impact_zoom','tilt','desaturate','chromatic_aberration','film_grain','rain_streaks','spotlight'];
+// Time-free cues authored for the original reader keep their pace.
+const cueDurations={flash:360,screen_shake:440,slow_zoom:3400};
 export const movies={riverside:{poster:'bench',base:'riverside'}};
 export const stills={wave:'dai',runner:'haru',doorway:'shu',book:'yu',roast:'sei'};
 const portraitRoles=['','lead','other'];
@@ -157,7 +159,7 @@ export class SceneReader{
    const duration=m[2].match(/duration\s*[:=]\s*(\d+(?:\.\d+)?)\s*(ms|s)?/i);
    const seconds=duration&&(duration[2]?.toLowerCase()==='s'||(!duration[2]&&+duration[1]<=20));
    const zoomCue=name==='slow_zoom';
-   const ms=duration?Math.min(zoomCue?8000:4500,Math.max(zoomCue?600:100,+duration[1]*(seconds?1000:1))):zoomCue?3400:550;
+   const ms=duration?Math.min(zoomCue?8000:4500,Math.max(zoomCue?600:100,+duration[1]*(seconds?1000:1))):(cueDurations[name]??550);
    const zoom=m[2].match(/(?:scale|zoom)\s*[:=]\s*(\d+(?:\.\d+)?)/i);
    const scale=zoom?Math.max(1.01,Math.min(1.35,+zoom[1])):1.08;
    const strength=m[2].match(/(?:strength|intensity)\s*[:=]\s*(\w+)/i)?.[1];

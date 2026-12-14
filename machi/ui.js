@@ -1,6 +1,6 @@
-import {frame,profileLine} from './opening.js?v=18';
-import {cast,byId,tags} from './story.js?v=17';
-import {labelFor} from './gemini.js?v=8';
+import {frame,profileLine,erasedDrafts} from './opening.js?v=48';
+import {cast,byId,tags} from './story.js?v=48';
+import {labelFor} from './gemini.js?v=23';
 import {paths} from './icons.js';
 
 export const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -31,11 +31,11 @@ export function storyLog(log){
  }
  return rows;
 }
-export function title(saved){
+export function title(saved,temporary=false){
  // The title can be visible to someone else. Keep character names, user
  // actions and generated text inside the restored game.
  const progress=saved?.phase==='intro'?'序章':esc(saved?.day)+'日目';
- const resume=btn('continue','<small>'+progress+'</small>つづきから<i>'+icon('go',19)+'</i>','cta returnGame');
+ const resume=btn('continue','<small>'+progress+(temporary?'　・　このタブのみ':'')+'</small>つづきから<i>'+icon('go',19)+'</i>','cta returnGame');
  const controls=saved?resume+btn('new','はじめから','glass resume'):cta('new','はじめから');
  return `<div class="title full">${sky()}
  <div class="signature"><div>MACHI　 /　 A STORY OF US</div><h1>きょう、<br>誰と会う？</h1><i></i></div>
@@ -48,7 +48,7 @@ export function narrative(s,auto,still=false){
  const chapter=intro?'序章':s.day+'日目・朝';
  const name=f.who?`<b class="openingName">${esc(f.who)}</b>`:'';
  const message=f.notify?`<div class="notice"><div>${brand}<small>たった今</small></div><div><strong>今朝のマッチングは ${cards.length} 件です。</strong><span class="bunch">${cards.map(id=>portrait(id)).join('')}</span></div></div>`:'';
- const bio=f.bio||f.draft?`<div class="introBio ${f.draft?'composing':'written'}"><div>${brand}<b>ひとこと</b></div>${f.draft?(still?'<p class="draftRest"><span>恋人募集中</span> → <span>友だちから</span><br>どちらも書き直した。</p>':'<p data-trial aria-hidden="true"></p>'):'<p data-letters>'+esc(f.bio)+'</p>'}</div>`:'';
+ const bio=f.bio||f.draft?`<div class="introBio ${f.draft?'composing':'written'}"><div>${brand}<b>ひとこと</b></div>${f.draft?(still?'<p class="draftRest">'+erasedDrafts+'</p>':'<p data-trial aria-hidden="true"></p>'):'<p data-letters>'+esc(f.bio)+'</p>'}</div>`:'';
  const end=f.last&&!intro?'machiを開く':'';
  const page=`${name}<p data-letters>${esc(f.copy)}</p><div class="arrowDown"><small>${end}</small>${icon('down',17)}</div>`;
  return `<div class="top"><span class="glass chapter">${chapter}</span><div class="glass tools">${hud.map(([id,label,title])=>btn(id,icon(id,17)+'<small>'+label+'</small>',id==='auto'&&auto?'on':'','aria-label="'+title+'"'+(id==='auto'?' aria-pressed="'+auto+'"':''))).join('')}</div></div>
@@ -130,7 +130,7 @@ export function play(s,v){
  const letter=v.echo?esc(v.echo):(who&&!p.continued?quote[0]:'')+esc(p.text)+(who&&!p.more?quote[1]:'');
  const mark=who?`<span class="speakerTag">${who}${suffix?'<small>'+suffix+'</small>':''}</span>`:'';
  const label=({'gemini-flash-lite-latest':'Lite','gemini-3.5-flash-lite':'3.5 Lite','gemini-3.8-flash':'3.8 Flash','gemini-4-hydrogen':'Hydrogen'})[v.model]||pretty(v.model);
- const model=btn('models',icon('tune',13)+'<span>'+(v.online?label:'体験版')+'</span>'+icon('down',11),'tinyModel','aria-label="生成モデルを選ぶ"');
+ const model=btn('models',icon('tune',13)+'<span>'+(v.online?label:v.needsKey?'再接続':'体験版')+'</span>'+icon('down',11),'tinyModel','aria-label="'+(v.needsKey?'Gemini API を再接続':'生成モデルを選ぶ')+'"');
  const picks=`<div class="choices"><div class="choiceList scroll">${sc.actions.map((a,i)=>btn('choose:'+i,`<i>${i+1}</i><span>${esc(a)}</span>`+icon('next',16),'choice')).join('')}</div>${btn('write',icon('pen',17)+'自分で書く','choice ownText')}</div>`;
  const write=`<div class="compose"><textarea maxlength="500" rows="2" enterkeyhint="enter" aria-label="自分の言葉で行動を入力" placeholder="台詞や行動を書く…">${esc(v.draft)}</textarea>${btn('send',icon('send',22),'submit','aria-label="送信"'+(v.draft.trim()?'':' disabled'))}</div><div class="composeFoot">${btn('choices',icon('back',16)+'選択肢に戻る')}<span id="length">${v.draft.length} / 500</span></div>`;
  const actionPanel=ready?`<div class="pickDock scroll ${v.writing?'writing':''}">${v.writing?write:picks}</div>`:'';

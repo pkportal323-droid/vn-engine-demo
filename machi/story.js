@@ -1,5 +1,5 @@
-import {effects,movies,stills,defaultActions,leadFaces} from './scene.js?v=11';
-export {SceneReader,interpret} from './scene.js?v=11';
+import {effects,movies,stills,defaultActions,leadFaces} from './scene.js?v=48';
+export {SceneReader,interpret} from './scene.js?v=48';
 // machi — story model, kept independent of the UI, storage and network.
 // Actor ids, backgrounds, expressions, CGs and their regions are allowlists.
 export const tags = ['会社員','筋トレ','散歩','アウトドア','読書','珈琲','料理','犬好き','ランニング','写真','釣り','映画'];
@@ -62,7 +62,11 @@ export function draftLike(s,id){
  if(!byId[id]||s.met[id]||s.candidates.includes(id))return;
  s.likes=s.likes.includes(id)?s.likes.filter(k=>k!==id):[...s.likes,id];
 }
-export function addLog(s,kind,text,extra={}){s.log=[...s.log,{day:s.day,kind,text,...extra}].slice(-200)}
+export function addLog(s,kind,text,extra={}){
+ const old=s.log,dropped=old.length>=200&&old.slice(0,old.length-199).some(row=>row?.replay);
+ s.log=[...old,{day:s.day,kind,text,...extra}].slice(-200);
+ if(dropped)trimPool(s)
+}
 function page(c,text,speaker='',emotion='neutral',extra={}){return {text,speaker,emotion,site:c.sites[0],cg:'',focus:'full',...extra}}
 const present={
  go:'橋脚のすき間を、夕日が細く通っていた。頭上を車の音が流れて、そのまま川のほうへ遠ざかる。',
@@ -162,11 +166,15 @@ function checkpoint(s,current=s.scene){
  return {day:s.day,candidates:s.candidates.slice(),tags:s.tags.slice(),likes:s.likes.slice(),yesterday:s.yesterday,met,scene};
 }
 function trimPool(s){
- if(!s.replayPool)return;
+ if(!s.replayPool||typeof s.replayPool!=='object'||Array.isArray(s.replayPool))return;
  const used=new Set();
- for(const row of s.log)if(row.replay){
-  row.replay.scene.turns.forEach(k=>used.add(k));
-  for(const c of Object.values(row.replay.met))c.archive.forEach(k=>used.add(k))
+ for(const row of s.log)if(row?.replay){
+  const {scene,met}=row.replay;
+  if(!met||typeof met!=='object'||Array.isArray(met))return;
+  const refs=[scene?.turns,...Object.values(met).map(c=>c?.archive)];
+  // Keep the pool intact if an old format cannot be accounted for.
+  if(refs.some(ids=>!Array.isArray(ids)||ids.some(id=>typeof id!=='string')))return;
+  for(const ids of refs)for(const id of ids)used.add(id)
  }
  for(const k of Object.keys(s.replayPool))if(!used.has(k))delete s.replayPool[k]
 }

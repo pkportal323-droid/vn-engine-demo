@@ -1,4 +1,4 @@
-import {commonIntro,morning} from './story.js?v=17';
+import {commonIntro,morning} from './story.js?v=48';
 export const legacyIntro=commonIntro;
 // A saved step from the original three-page opening keeps its original meaning.
 export const prologue=[
@@ -13,6 +13,8 @@ export const prologue=[
  {art:'walk',shot:'screen',draft:true,copy:'「恋人募集中」と打った。しばらく眺めて、ひと文字ずつ消していく。\n「友だちから」と打つ。親指が止まる。これも消して、考え直した。'},
  {art:'walk',shot:'bio',bio:'餃子のうまい店、見つけました。\nひとりじゃ、ちょっと多くて。',who:'主人公',copy:'「……ほんとは二皿いけるけど」\n\nひとりで笑って、保存を押した。'}
 ];
+// A fixed phone recap, shared by normal, tap-to-complete and static modes.
+export const erasedDrafts='<span>恋人募集中</span> → <span>友だちから</span><br>どちらも消した。';
 // Link the cursor in the fictional phone to the visible narration. No extra
 // timers: changing speed, opening the log or revealing a page stays in sync.
 export function profileLine(s){
