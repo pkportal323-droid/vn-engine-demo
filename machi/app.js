@@ -76,6 +76,7 @@ function render({alreadyRead=false}={}){
  v.echo=flow&&!flow.accepted&&flow.source===s?lastAction:'';
  const opening=s?.phase==='intro'||s?.phase==='morning';
  const arriving=s?.phase==='hub'&&!!stage.querySelector('.openingView');
+ const departing=s?.phase==='promise'&&!reducedMotion.matches&&stage.firstElementChild?.matches('.app')?stage.firstElementChild:null;
  const view=!s?title(getSave()?.s):s.phase==='hub'?(v.detail?profile(s,v.detail):hub(s,v)):s.phase==='promise'?promise(s):s.phase==='play'?play(s,v):narrative(s,auto);
  if(s?.phase==='play'){
   paint(stage,s,v,view);
@@ -94,7 +95,17 @@ function render({alreadyRead=false}={}){
   const card=panel.querySelector('[data-trial]');
   writer.bind(panel,s.phase+'-'+s.day+'-'+s.step,pace,card?visible=>card.textContent=trialLine(visible):null);
  }else{
-  writer.reset();stage.innerHTML=view;
+  writer.reset();
+  if(departing){
+   // The profile itself, not a flash of gray, fades above the black scene.
+   departing.inert=true;departing.setAttribute('aria-hidden','true');
+   departing.classList.add('departingProfile');
+   stage.insertAdjacentHTML('afterbegin',view);
+   stage.firstElementChild.classList.add('fromProfile');
+   const dissolve=departing.getAnimations?.().find(a=>a.animationName==='profileToDark');
+   const discard=()=>departing.remove();
+   if(dissolve)dissolve.finished.then(discard,discard);else discard()
+  }else stage.innerHTML=view;
   if(arriving)stage.firstElementChild.classList.add('arriving');
   if(s?.phase==='promise')writer.bind(stage.firstElementChild,s.scene,pace);
  }
@@ -328,6 +339,19 @@ function errorPanel(code){
  ${btn('rewrite','内容を書き直す','outline')}${devLink()}${btn('close',v.writing?'入力に戻る':'選択肢に戻る','cancel')}`,'sync');
 }
 let flow=null;
+const completeLines=text=>text.slice(0,text.lastIndexOf('\n')+1);
+function commitContents(state,turn,original){
+ const keep=original&&!guard(original);
+ syncTurn(state.source,turn,keep?state.sent:null,keep?{role:'model',parts:[{text:original}]}:null)
+}
+function parkFlow(){
+ const state=flow;if(!state)return;
+ flow=null;v.pending=false;state.job.abort();
+ if(!state.accepted)return;
+ const turn=state.reader.finish({partial:true});
+ commitContents(state,turn,completeLines(state.raw));
+ save();
+}
 function leaveInput(){
  draftCursor=null;v.draft='';v.writing=false;lastAction='';
 }
@@ -362,10 +386,10 @@ async function act(action,source=s,fork=-1){
  if(guard(JSON.stringify(payload))){toast('本文や設定にキーを含めないでください。');return}
  const job=new AbortController(),model=v.model,trace=lab?.begin(model,payload);
  const stats=daily();stats.sent[model]=(stats.sent[model]||0)+1;put('counts',stats);
- const state=flow={job,source,accepted:false,advance:false,wasWriting:v.writing};
+ const state=flow={job,source,sent:payload.contents.at(-2),raw:'',accepted:false,advance:false,wasWriting:v.writing};
  v.pending=true;v.writing=false;render();
  const scene=source.scene;
- const reader=new SceneReader(byId[scene.id],scene.visual||scene.pages.at(-1),(p,t)=>{
+ const reader=state.reader=new SceneReader(byId[scene.id],scene.visual||scene.pages.at(-1),(p,t)=>{
   if(flow!==state||job.signal.aborted)return;
   if(guard(p.text))throw Error('format');
   if(!state.accepted){
@@ -381,7 +405,7 @@ async function act(action,source=s,fork=-1){
   raw=await generate(apiKey,model,payload,job.signal,fetch,trace,chunk=>{
    if(flow===state&&!job.signal.aborted){
     reader.push(chunk);
-    raw+=chunk
+    state.raw+=chunk
    }
   });
   if(job.signal.aborted)throw Error('cancel');
@@ -396,9 +420,8 @@ async function act(action,source=s,fork=-1){
   const turn=reader.data;
   // Keep the exact complete-line prefix of a disconnected response. Never
   // replay unread fragments or any material stopped by the provider.
-  const original=!fault?raw:['cancel','network','length','quota'].includes(fault)?raw.slice(0,raw.lastIndexOf('\n')+1):'';
-  const keep=original&&!guard(original);
-  syncTurn(s,turn,keep?payload.contents.at(-2):null,keep?{role:'model',parts:[{text:original}]}:null);
+  const original=!fault?raw:['cancel','network','length','quota'].includes(fault)?completeLines(state.raw):'';
+  commitContents(state,turn,original);
   const chars=turn.pages.reduce((a,p)=>a+Array.from(p.text).length,0);
   trace?.finish(chars+'字・'+turn.pages.length+'ページ'+(turn.skipped?'・除外'+turn.skipped+'行':'')+(fault?'・中断':''));
   changed();
@@ -578,6 +601,6 @@ function viewport(){
 window.visualViewport?.addEventListener('resize',viewport);window.visualViewport?.addEventListener('scroll',viewport);
 window.addEventListener('resize',viewport);window.addEventListener('pageshow',viewport);
 document.addEventListener('visibilitychange',()=>{if(document.hidden){clearHold();clearTimeout(clock);writer.pause(true);if($('#secret'))$('#secret').type='password'}else refresh()});
-window.addEventListener('pagehide',()=>{if(flow){flow.job.abort();if(flow.accepted)save();flow=null;v.pending=false}if(lab){lab.reset();memory.clear();sheets.innerHTML=''}if($('#secret'))$('#secret').value='';apiKey='';if(busy){busy.abort();busy=null}});
+window.addEventListener('pagehide',()=>{parkFlow();if(lab){lab.reset();memory.clear();sheets.innerHTML=''}if($('#secret'))$('#secret').value='';apiKey='';if(busy){busy.abort();busy=null}});
 window.addEventListener('pageshow',e=>{if(e.persisted){if(lab){location.reload();return}dismiss();if(!apiKey&&activeMode==='gemini'){render();keyPanel('switch')}}});
 viewport();render();

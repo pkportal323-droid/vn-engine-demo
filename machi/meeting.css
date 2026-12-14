@@ -5,6 +5,14 @@
  animation:arrivalDark .54s cubic-bezier(.2,.5,.4,1) both
 }
 @keyframes arrivalDark{from{background-color:#293449}to{background-color:#070a12}}
+.departingProfile{z-index:5;pointer-events:none;opacity:0}
+@media(prefers-reduced-motion:no-preference){
+ .departingProfile{animation:profileToDark .42s ease-in-out both}
+ .darkArrival.fromProfile{animation:none}
+ .darkArrival.fromProfile .arrivalWords{animation:arrivalInDark .23s .40s ease-out both}
+ @keyframes profileToDark{from{opacity:1}to{opacity:0}}
+ @keyframes arrivalInDark{from{opacity:0}to{opacity:1}}
+}
 .arrivalWords{
  position:absolute;left:8%;right:8%;bottom:calc(var(--bottom) + 17cqh);
  max-width:350px;margin-inline:auto;padding:17px 15px 30px;text-align:left;
@@ -43,10 +51,16 @@
 .sceneArt.duet[data-voice=lead]>.actor,.sceneArt.duet[data-voice=other]>.leadStage{
  filter:brightness(.94) saturate(.92) drop-shadow(0 5px 7px #040b1d55);
 }
-.sceneArt.duet[data-shot=establish]>.background{
- animation:headroom .92s ease-out both;
+/* The opening wide shot gently looks toward the person before either
+   portrait appears. Keep the same framing when the figures arrive. */
+@media(prefers-reduced-motion:no-preference){
+ .sceneArt.duet>.background{
+  transform-origin:65% 55%;transition:transform .72s cubic-bezier(.18,.68,.31,1);
+ }
+ .sceneArt.duet:is([data-shot=notice],[data-shot=duet])>.background{transform:scale(1.07)}
+ .sceneArt.duet[data-shot=establish]>.background{animation:headroom .9s ease-out}
+ @keyframes headroom{from{transform:scale(1.024)}to{transform:none}}
 }
-@keyframes headroom{from{transform:scale(1.032)}to{transform:none}}
 .leadStage:is(.face-smile,.face-flustered){--faceX:50%}
 .leadStage:is(.face-serious,.face-angry){--faceX:100%}
 .leadStage:is(.face-embarrassed,.face-flustered,.face-angry){--faceY:100%}
