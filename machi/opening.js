@@ -1,0 +1,60 @@
+import {commonIntro,morning} from './story.js?v=4';
+export const legacyIntro=commonIntro;
+// A saved step from the original three-page opening keeps its original meaning.
+export const prologue=[
+ {art:'diner',shot:'dish',who:'隣の席の男',copy:'「なあ。最後の一個、食う？」'},
+ {art:'diner',shot:'table',copy:'思わず箸を止めた。\n聞かれたのは俺じゃない。隣の席の、俺と同じくらい肩幅のある男だ。'},
+ {art:'diner',shot:'table',copy:'「お前、もう四つ食っただろ」\n「……数えてたのかよ」\n二人とも、ひどく楽しそうに笑った。'},
+ {art:'diner',shot:'glance',copy:'最後の餃子は、箸でふたつに割られた。大きい方を、何も言わずに相手の皿へ。'},
+ {art:'diner',shot:'glance',who:'主人公',copy:'「……いいな、ああいうの」'},
+ {art:'walk',shot:'street',copy:'この街に越して三週間。駅からの近道は覚えた。餃子のうまい店も見つけた。'},
+ {art:'walk',shot:'street',copy:'でも、「今からどう？」って誘える男は、まだひとりもいない。'},
+ {art:'walk',shot:'screen',copy:'川を渡る電車を一本、見送るあいだに。\nしばらく使っていなかったアプリを、スマホに入れ直した。'},
+ {art:'walk',shot:'screen',copy:'「恋人募集中」と打って、消す。\n「友だちから」も、ちょっと違う。会ってみなきゃ、わからない。'},
+ {art:'walk',shot:'bio',bio:'餃子のうまい店、見つけました。\nひとりじゃ、ちょっと多くて。',who:'主人公',copy:'「……ほんとは二皿いけるけど」\n\nひとりで笑って、保存を押した。'}
+];
+export function frame(s){
+ if(s.phase==='intro'){
+  const current=s.opening===4,source=current?prologue:legacyIntro;
+  const step=Math.min(source.length-1,Math.max(0,s.step|0));
+  const item=current?source[step]:{copy:source[step],art:'morning',shot:'room'};
+  return {...item,last:step===source.length-1,notify:false};
+ }
+ const step=Math.min(2,Math.max(0,s.step|0));
+ const lines=morning(s);
+ if(s.opening===4&&s.day===1){
+  lines[0]='コトン、とテーブルの上でスマホが鳴った。\nカーテンの向こうは、もう朝だ。';
+  lines[1]='寝ぼけたまま画面を覗く。昨夜のひとことに、もう反応が来ていた。';
+  lines[2]='「……さすがに朝から餃子は、ないよな」';
+ }else{
+  lines[2]=s.candidates.length?'「さて。今日はどんな人だろう」':'「……あの人、どうしてるかな」';
+ }
+ return {art:step===2?'sunrise':'morning',shot:['room','buzz','coffee'][step],who:step===2?'主人公':'',copy:lines[step],last:step===2,notify:step===1};
+}
+const assets=new Map();
+export function prepareOpening(){
+ for(const id of ['diner','walk','sunrise','player']){
+  if(assets.has(id))continue;
+  const art=new Image();art.decoding='async';art.src='./media/'+id+'.webp';assets.set(id,art);
+  art.decode().catch(()=>{});
+ }
+}
+// Keep one painted image until its successor has decoded. Old requests may
+// finish out of order when holding skip or tapping ahead on a mobile network.
+export function setOpeningArt(slot,f){
+ const next=f.art;slot.dataset.requested=f.shot;
+ if(slot.dataset.want===next){slot.dataset.shot=f.shot;return}
+ slot.dataset.want=next;
+ const old=slot.querySelector('.onAir');
+ const img=new Image();img.className='openingStill';img.alt='';img.draggable=false;
+ img.src='./media/'+next+'.webp';
+ const show=()=>{
+  if(!slot.isConnected||slot.dataset.want!==next)return;
+  slot.dataset.shot=slot.dataset.requested;slot.appendChild(img);img.getBoundingClientRect();
+  img.classList.add('onAir');
+  if(old){old.classList.remove('onAir');setTimeout(()=>old.remove(),610)}
+ };
+ img.decode().then(show,()=>{
+  if(!old&&next!=='morning'){img.src='./media/morning.webp';show()}
+ });
+}

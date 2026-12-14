@@ -1,7 +1,7 @@
-import {byId} from './story.js?v=3';
-import {effects,movies} from './scene.js?v=3';
+import {byId} from './story.js?v=4';
+import {effects,movies} from './scene.js?v=4';
 const assets=new Map();
-let active=null,previous=null,animations=[];
+let active=null,previous=null,animations=[],curtainTimer=0;
 const reduced=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
 function preload(url){
  if(!assets.has(url)){
@@ -13,6 +13,7 @@ function preload(url){
 }
 const faceUrl=key=>'../assets/chara/raizo_'+(byId.go.faces.includes(key)?key:'neutral')+'.png';
 export function prepare(id){
+ preload('./media/lead.webp');
  if(id==='go'){
   for(const key of byId.go.faces)preload(faceUrl(key));
   for(const bg of ['bench','bridge'])preload('./media/'+bg+'.webp');
@@ -51,26 +52,39 @@ function reel(slot,key,rate){
 export function resumeMovie(){
  const video=active?.querySelector('video');if(video?.paused&&video.isConnected)video.play().catch(()=>{})
 }
-function runFX(container,p){
+function runFX(container,p,switchImage){
+ clearTimeout(curtainTimer);
  for(const animation of animations)animation.cancel();animations=[];
  const art=container.querySelector('.sceneArt'),fx=container.querySelector('.direction'),shade=container.querySelector('.curtain');
  shade.style.opacity=p.black?'1':'0';
- if(reduced())return;
+ if(reduced()){switchImage();return}
  const animate=(target,frames,ms,delay=0)=>{
   animations.push(target.animate(frames,{duration:ms,easing:'ease-in-out',delay,fill:delay?'backwards':'none'}));
  };
- let delay=0;
+ // Cut to the new background only while the curtain is opaque.
+ const fades=(p.fx||[]).slice(0,6).filter(q=>q.name==='fade_to_black'||q.name==='fade_from_black');
+ const length=q=>Math.max(100,Math.min(4500,Number(q.ms)||550));
+ if(fades.length){
+  let total=0,cut=0;
+  const track=[{opacity:fades[0].name==='fade_to_black'?0:1,offset:0}];
+  for(const q of fades){
+   total+=length(q);
+   const dark=q.name==='fade_to_black';
+   track.push({opacity:dark?1:0,offset:total});
+   if(dark&&!cut)cut=total
+  }
+  for(const point of track){point.offset/=total;point.easing='ease-in-out'}
+  animations.push(shade.animate(track,{duration:total,easing:'linear'}));
+  if(cut&&previous)curtainTimer=setTimeout(switchImage,cut);
+  else switchImage();
+ }else switchImage();
  for(const cue of (p.fx||[]).slice(0,6)){
   const {name}=cue;if(!effects.includes(name))continue;
   const ms=Math.min(4500,Math.max(100,Number(cue.ms)||550)),power=Math.min(1.5,Math.max(.5,Number(cue.power)||1));
-  if(name==='fade_to_black'||name==='fade_from_black'){
-   const black=name==='fade_to_black';
-   // Paired scene changes are one continuous curtain.
-   animate(shade,[{opacity:black?0:1},{opacity:black?1:0}],ms,delay);delay+=ms;continue
-  }
+  if(name==='fade_to_black'||name==='fade_from_black')continue;
   if(name==='screen_shake'){animate(art,[0,-1,1,-.8,.6,-.3,0].map(n=>({transform:'scale(1.04) translateX('+n*5*power+'px)'})),ms);continue}
   if(name==='slow_zoom'||name==='impact_zoom'||name==='pulse'){
-   const n=(name==='impact_zoom'?.14:name==='slow_zoom'?.07:.035)*power;
+   const n=name==='slow_zoom'?Math.max(.01,Math.min(.35,(Number(cue.scale)||1.08)-1)):(name==='impact_zoom'?.14:.035)*power;
    animate(art,[{transform:'scale(1)'},{transform:'scale('+(1+n)+')',offset:name==='impact_zoom'?.15:.66},{transform:'scale(1)'}],ms);continue
   }
   if(name==='tilt'){animate(art,[{transform:'scale(1.08) rotate(-3deg)'},{transform:'none'}],ms);continue}
@@ -80,6 +94,7 @@ function runFX(container,p){
  }
 }
 export function leave(){
+ clearTimeout(curtainTimer);
  active?.querySelector('video')?.pause();active=null;previous=null;for(const a of animations)a.cancel();animations=[]
 }
 export function paint(stage,s,v,html){
@@ -96,13 +111,15 @@ export function paint(stage,s,v,html){
   const movie=Object.hasOwn(movies,p.cg)&&Object.hasOwn(c.art,p.cg)?p.cg:'';
   const focus=p.cg&&c.art[p.cg]?.includes(p.focus)?p.focus:'full';
   const pos=['left','right'].includes(p.position)?p.position:'center';
+  const switchImage=()=>{
   art.className='sceneArt full '+id+' focus-'+focus+' pos-'+pos+(movie||p.hidden?' noActor':'');
   if(id==='go'){
    swap(bg,'./media/'+(p.site===c.sites[1]||movie?'bench':'bridge')+'.webp');swap(actor,faceUrl(p.emotion));
   }else{bg.hidden=true;swap(actor,'./media/'+id+'.webp')}
-  reel(art,movie,p.rate);runFX(active,p);previous=p
+  reel(art,movie,p.rate);
+  };
+  runFX(active,p,switchImage);previous=p
  }
  active.classList.toggle('fullPage',!!p.fullscreen);
  ui.innerHTML=html;
 }
-

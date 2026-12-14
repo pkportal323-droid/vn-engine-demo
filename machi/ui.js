@@ -1,5 +1,7 @@
-import {cast,byId,tags,commonIntro,morning} from './story.js?v=3';
-import {labelFor} from './gemini.js?v=3';
+import {leadFaces} from './scene.js?v=4';
+import {frame} from './opening.js?v=4';
+import {cast,byId,tags} from './story.js?v=4';
+import {labelFor} from './gemini.js?v=4';
 import {paths} from './icons.js';
 
 export const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -20,14 +22,18 @@ export function title(active){
  <footer>${cta('new','はじめから')}${btn('continue','つづきから','glass resume',active?'':'disabled')}</footer></div>`
 }
 export function narrative(s,auto){
- const intro=s.phase==='intro', notify=!intro&&s.step>0, cards=s.candidates;
- const text=(intro?commonIntro:morning(s))[s.step];
- return `<div class="novel full">${sky()}
- <div class="top"><span class="glass chapter">${intro?'序章':s.day+'日目・朝'}</span><div class="glass tools">${[['log','LOG'],['save','SAVE'],['auto','AUTO'],['double','SKIP'],['menu','MENU']].map(([id,label])=>btn(id,icon(id,17)+'<small>'+label+'</small>',id==='auto'&&auto?'on':'')).join('')}</div></div>
- ${notify?`<div class="notice"><div>${brand}<small>たった今</small></div><div><strong>${cards.length?'今朝のマッチングは '+cards.length+' 件です。':'今朝の新しいマッチングは０件です。'}</strong><span class="bunch">${cards.map(id=>portrait(id)).join('')}</span></div></div>`:''}
+ const intro=s.phase==='intro',cards=s.candidates,f=frame(s);
+ const hud=[['log','LOG','履歴'],['save','SAVE','セーブ'],['auto','AUTO','自動送り'],['double','SKIP','アプリまでスキップ'],['menu','MENU','メニュー']];
+ const chapter=intro?'序章':s.day+'日目・朝';
+ const name=f.who?`<b class="openingName">${esc(f.who)}</b>`:'';
+ const message=f.notify?`<div class="notice"><div>${brand}<small>たった今</small></div><div><strong>${cards.length?'今朝のマッチングは '+cards.length+' 件です。':'今朝の新しいマッチングは０件です。'}</strong><span class="bunch">${cards.map(id=>portrait(id)).join('')}</span></div></div>`:'';
+ const bio=f.bio?`<div class="introBio"><div>${brand}<b>ひとこと</b></div><p>${esc(f.bio)}</p></div>`:'';
+ const end=f.last&&!intro?'アプリを開く':'';
+ const page=`${name}<p data-letters>${esc(f.copy)}</p><div class="arrowDown"><small>${end}</small>${icon('down',17)}</div>`;
+ return `<div class="top"><span class="glass chapter">${chapter}</span><div class="glass tools">${hud.map(([id,label,title])=>btn(id,icon(id,17)+'<small>'+label+'</small>',id==='auto'&&auto?'on':'','aria-label="'+title+'"'+(id==='auto'?' aria-pressed="'+auto+'"':''))).join('')}</div></div>
+ ${message}${bio}
  ${btn('next','', 'touchNext','aria-label="読み進める"')}
- ${btn('next',`<p>${esc(text)}</p><div class="arrowDown">${s.step===2&&!intro?'アプリを開く':''}${icon('down')}</div>`,'dialog narrative')}
- </div>`;
+ ${btn('next',page,'dialog narrative '+(f.who==='主人公'?'leadVoice':f.who?'asideVoice':'prose'))}`;
 }
 const empty=(headline,text,glyph)=>`<div class="empty">${icon(glyph,38)}<strong>${headline}</strong><p>${text}</p></div>`;
 const status=(s,id)=>s.met[id]?'再会':s.candidates.includes(id)?'候補':s.likes.includes(id)?'いいね済み':'';
@@ -44,7 +50,7 @@ function grid(s,filter){
  <p class="guidance">プロフィールを開いて、気になる人にいいね。<br>明日の候補に少しだけ選ばれやすくなります。</p>`:empty('まだ誰もいません',filter==='liked'?'今朝の候補以外の人に、いいねができます。':'一度会うと、こちらにも表示されます。',filter==='liked'?'like':'people')}`;
 }
 function own(localTags){
- return `<h2>プロフィール更新</h2><p class="sub">自分に合うタグを、3つまで選んでください。</p>
+ return `<div class="myName"><div class="myPortrait">${image('player','selfArt')}</div><div><h2>プロフィール更新</h2><strong>主人公 <small>32歳</small></strong></div></div><p class="sub">自分に合うタグを、3つまで選んでください。</p>
  <div class="tagHead"><strong>今の自分</strong><b>${localTags.length} / 3</b></div>
  <div class="tagGrid">${tags.map((t,i)=>btn('tag:'+i,(localTags.includes(t)?icon('yes',15):'')+t,localTags.includes(t)?'chosen':'','aria-pressed="'+localTags.includes(t)+'"')).join('')}</div>
  <p class="guidance rose">${localTags.length===3?'入れ替えるには、選んだタグをタップして外してください。':'共通のタグがある相手が、少しだけ候補に入りやすくなります。'}</p>
@@ -76,16 +82,22 @@ export function profile(s,id){
  <small>${available?'':liked?'明日の候補に入りやすくなりました。':'明日の候補に少しだけ入りやすくなります。'}</small></footer></div>`;
 }
 export function promise(s){
- const c=byId[s.scene.id];
- const lines=s.scene.reunion?[c.name+'さん、また会いたいな。','返事が来た。今度はどんな話をしよう。']:[c.name+'さんにメッセージを送ってみよう。','……よし、会ってくれるみたいだ！'];
- return btn('arrive',sky()+`<div class="booked"><div class="circle">${portrait(c.id)}<i>${icon('chat',23)}</i></div><div class="bridgeLine"><b>主人公</b><p>${lines[0]}</p><p>${lines[1]}</p></div><span>${icon('down',20)}</span></div>`,'full promise','aria-label="場面を進める"');
+ const c=byId[s.scene.id],again=s.scene.reunion;
+ const a=again?c.name+'さん、また会いたいな。':c.name+'さんに連絡してみよう。';
+ const b=again?'返事が来た。今度はどんな話をしよう。':'……よし、会ってくれるみたいだ！';
+ const card=`<div class="connecting"><div class="contact">${portrait(c.id)}<span>${c.name}</span>${icon('chat',16)}</div><div class="bridgeLine"><b>主人公</b><p>${a}</p><p>${b}</p></div>${icon('down',17)}</div>`;
+ return btn('arrive',image('sunrise','dawn')+card,'full promise greeting','aria-label="場面を進める"');
 }
 export function play(s,v){
  const sc=s.scene,c=byId[sc.id],p=sc.pages[sc.cursor],last=sc.cursor===sc.pages.length-1,ready=last&&!v.pending;
- const who=esc(p.speaker||''),kind=['thought','whisper','side','main'].includes(p.kind)?p.kind:(who?'main':'narration');
- const suffix=kind==='thought'?'心の声':kind==='whisper'?(p.to?esc(p.to)+'に小声で':'小声'):'';
+ const who=v.echo?'主人公':esc(p.speaker||''),kind=v.echo?'action':['thought','whisper','side','main'].includes(p.kind)?p.kind:(who?'main':'narration');
+ const suffix=kind==='action'?'行動':kind==='thought'?'心の声':kind==='whisper'?(p.to?esc(p.to)+'に小声で':'小声'):'';
  const quote=kind==='thought'?['（','）']:['「','」'];
- const letter=(who&&!p.continued?quote[0]:'')+esc(p.text)+(who&&!p.more?quote[1]:'');
+ const letter=v.echo?esc(v.echo):(who&&!p.continued?quote[0]:'')+esc(p.text)+(who&&!p.more?quote[1]:'');
+ const self=!p.fullscreen&&!p.black&&!p.leadHidden&&(who==='主人公'||p.leadVisible);
+ const pose=['left','center','right'].includes(p.leadPosition)?p.leadPosition:'left';
+ const face=leadFaces.includes(p.leadEmotion)?p.leadEmotion:'neutral';
+ const cut=self?`<span class="leadBust at-${pose} face-${face}" role="img" aria-label="主人公"></span>`:'';
  const mark=who?`<span class="speakerTag">${who}${suffix?'<small>'+suffix+'</small>':''}</span>`:'';
  const label=({'gemini-flash-lite-latest':'Lite','gemini-3.5-flash-lite':'3.5 Lite','gemini-3.8-flash':'3.8 Flash','gemini-4-hydrogen':'Hydrogen'})[v.model]||pretty(v.model);
  const model=btn('models',icon('tune',13)+'<span>'+(v.online?label:'体験版')+'</span>'+icon('down',11),'tinyModel','aria-label="生成モデルを選ぶ"');
@@ -97,9 +109,7 @@ export function play(s,v){
  const tint=who==='主人公'?'me':who?c.id:'narrator';
  const roleClass=`kind-${kind} tone-${tint}`;
  const next=last?(v.pending?'<i class="typing" aria-label="次の行を受信中"></i>':''):icon('down',17);
- const story=`<div class="storyWindow ${roleClass} ${p.fullscreen?'fullText':''}">${mark}<div class="storyText scroll"${ready?'':' data-advance="1"'}><p>${letter}</p></div><div class="lineEnd">${next}</div></div>`;
- return header+(ready?'':btn('next','','touchNext','aria-label="読み進める"'))+story+actionPanel+
+ const story=`<div class="storyWindow ${roleClass} ${p.fullscreen?'fullText':''} ${self?'withBust':''} ${ready?'hasPick':''}">${cut}${mark}<div class="storyText scroll"${ready?'':' data-advance="1"'}><p${v.echo?'':' data-letters'}>${letter}</p></div><div class="lineEnd">${next}</div></div>`;
+ return header+btn('next','',ready?'touchNext finalTouch':'touchNext','aria-label="読み進める"')+story+actionPanel+
    btn('restoreUI','','restoreUI','aria-label="文字を表示"')
 }
-
-

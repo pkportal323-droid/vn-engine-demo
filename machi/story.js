@@ -1,5 +1,5 @@
-import {effects,movies,defaultActions} from './scene.js?v=3';
-export {SceneReader,interpret} from './scene.js?v=3';
+import {effects,movies,defaultActions,leadFaces} from './scene.js?v=4';
+export {SceneReader,interpret} from './scene.js?v=4';
 // machi — story model, kept independent of the UI, storage and network.
 // Actor ids, backgrounds, expressions, CGs and their regions are allowlists.
 export const tags = ['会社員','筋トレ','散歩','アウトドア','読書','珈琲','料理','犬好き','ランニング','写真','釣り','映画'];
@@ -32,7 +32,7 @@ export const cast = [
 ];
 export const byId=Object.fromEntries(cast.map(c=>[c.id,c]));
 export const commonIntro=['この街での暮らしにも、少しずつ慣れてきた。けれど休日の朝は、まだ手持ち無沙汰だ。','昨夜、ふと思い立って入れたアプリ。プロフィールに書いたのは、ただひと言。','「まずは、会ってみたいです。」'];
-export function newStory(){return {v:3,day:1,phase:'intro',step:0,candidates:['go','dai','haru'],met:{},tags:[],likes:[],scene:null,yesterday:'',log:[]}}
+export function newStory(){return {v:3,opening:4,day:1,phase:'intro',step:0,candidates:['go','dai','haru'],met:{},tags:[],likes:[],scene:null,yesterday:'',log:[]}}
 export function weight(s,c){return 1+.05*c.tags.filter(t=>s.tags.includes(t)).length+(s.likes.includes(c.id)?.10:0)}
 export function roll(s,rnd=Math.random){
  let pool=cast.filter(c=>!s.met[c.id]),out=[];
@@ -148,8 +148,9 @@ export const generationOptions=Object.freeze({maxOutputTokens:16384});
 const scriptRules=c=>{
  const rules=['【文法】1行＝地の文、台詞、演出命令のいずれか。地の文はタグなし。',
  '台詞の構文：[話者] [main] [表情]: "台詞"。話者＝'+c.name+' または 主人公。台詞種別は main、side、thought、whisper:宛先。',
+ '主人公の立ち絵：[chara_show: 主人公, position: left, expression: 表情]、[chara_hide: 主人公]。位置は left / center / right。',
  '全画面の語り：[fullscreen_text] ～ [fullscreen_text_end]。',
- '画面演出：[direction: 演出名, duration: ミリ秒]。演出名＝'+effects.join(' / ')+'。'];
+ '画面演出：[direction: 演出名, duration: 600ms]。slow_zoom は scale: 1.01〜1.35。演出名＝'+effects.join(' / ')+'。'];
  if(c.faces.length>1){
   rules.push('立ち絵：[chara_show: '+c.name+', position: center, expression: 表情]、[chara_hide: '+c.name+']。位置は left / center / right。');
  }
@@ -174,7 +175,7 @@ function recent(pairs=[],amount=8600){
 }
 export function makePayload(s,action,custom=systemPrompt,tail=postMessage){
  const sc=s.scene,c=byId[sc.id],now=sc.visual||sc.pages.at(-1),memory=s.met[c.id];
- const sheet={主人公:{設定:'新しい街に越してきた成人男性、32歳。',属性:s.tags,呼び名:sc.nickname||'未指定'},相手:{名前:c.name,年齢:c.age,職業:c.job,属性:c.role,人物像:c.bio,話し方:c.voice},会った回数:(memory?.count||0)+1,固定場所:c.place,現在地:now.site,背景:c.sites,表情:c.faces,CGと各フォーカス:c.art};
+ const sheet={主人公:{設定:'新しい街に越してきた成人男性、32歳。',属性:s.tags,呼び名:sc.nickname||'未指定',表情:leadFaces},相手:{名前:c.name,年齢:c.age,職業:c.job,属性:c.role,人物像:c.bio,話し方:c.voice},会った回数:(memory?.count||0)+1,固定場所:c.place,現在地:now.site,背景:c.sites,表情:c.faces,CGと各フォーカス:c.art};
  const text=[custom,scriptRules(c),'【人物・アセット】'+JSON.stringify(sheet)].join('\n\n');
  const context={過去の対面履歴:recent(memory?.archive,5200),今回の確定履歴:recent(sc.turns),直前の場面:sc.pages.slice(-3).map(p=>p.text),今回の行動:action};
  return {systemInstruction:{parts:[{text}]},contents:[{role:'user',parts:[{text:JSON.stringify(context)}]},{role:'user',parts:[{text:tail}]}],generationConfig:{...generationOptions}};
@@ -206,6 +207,11 @@ export function demoTurn(s,action){
  }else{
    lead='スマホを見て、こんなに時間が経っていたのかと驚いた。';reply='そろそろいい時間だね。また誘ってもいい？';options=['「もちろん。また連絡して」','もう少しだけ、ここにいる']
  }
+ // Echo a spoken action with the protagonist's portrait in the fixed demo.
+ const utterance=action.match(/^「([^「」\n]{1,78})」$/u)?.[1];
+ const asLead=!!utterance&&cg!=='riverside';
+ const voice=asLead?'主人公':'';
+ const expression=asLead&&/？/.test(utterance)?'serious':asLead?'smile':'neutral';
  const shot=cg||((focus!=='full')?Object.keys(c.art)[0]:'');
- return {pages:[page(c,lead,'',emotion,{site,cg:shot,focus,...(shot==='riverside'?{rate:1,fx:[{name:'fade_to_black',ms:420,power:1},{name:'fade_from_black',ms:520,power:1}]}:{})}),page(c,reply,c.name,emotion,{site,cg:shot==='riverside'?'':shot,focus:shot==='riverside'?'full':focus==='mark'?'face':focus})],actions:options}
+ return {pages:[page(c,asLead?utterance:lead,voice,emotion,{site,cg:shot,focus,leadEmotion:expression,...(shot==='riverside'?{rate:1,fx:[{name:'fade_to_black',ms:420,power:1},{name:'fade_from_black',ms:520,power:1}]}:{})}),page(c,reply,c.name,emotion,{site,cg:shot==='riverside'?'':shot,focus:shot==='riverside'?'full':focus==='mark'?'face':focus})],actions:options}
 }

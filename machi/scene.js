@@ -1,4 +1,6 @@
 // Streaming subset of the original scene language. No eval or script routing.
+export const leadFaces=['neutral','smile','serious','embarrassed','flustered','angry'];
+const isLead=who=>['主人公','俺','自分','あなた','player','me'].includes(who);
 export const effects=['fade_from_black','fade_to_black','flash','screen_shake','blur','vignette','letterbox','color_grade','focus','pulse','slow_zoom','impact_zoom','tilt','desaturate','chromatic_aberration','film_grain','rain_streaks','spotlight'];
 export const movies={riverside:{poster:'bench',base:'riverside'}};
 const unquote=s=>s.trim().replace(/^"([\s\S]*)"$/u,'$1').replace(/^「([\s\S]*)」$/u,'$1').replace(/^“([\s\S]*)”$/u,'$1').trim();
@@ -20,6 +22,9 @@ export function paginate(text){
 function visual(c,p){
  const cg=Object.hasOwn(c.art,p.cg)?p.cg:'';
  return {site:c.sites.includes(p.site)?p.site:c.sites[0],emotion:c.faces.includes(p.emotion)?p.emotion:c.faces[0],
+ leadEmotion:leadFaces.includes(p.leadEmotion)?p.leadEmotion:'neutral',
+ leadPosition:['left','center','right'].includes(p.leadPosition)?p.leadPosition:'left',
+ leadVisible:!!p.leadVisible,leadHidden:!!p.leadHidden,
  cg,focus:cg&&c.art[cg]?.includes(p.focus)?p.focus:'full',rate:cg&&isFinite(p.rate)?Math.max(.25,Math.min(3,p.rate)):1,
  position:['left','right','center'].includes(p.position)?p.position:'center',hidden:!!p.hidden,black:false,fullscreen:false};
 }
@@ -67,17 +72,26 @@ export class SceneReader{
    Object.assign(v,{site,cg:'',focus:'full',rate:1});return true;
   }
   if((m=l.match(/^\[chara_show\s*[:：]\s*([^,，\]]+)(.*)\]$/i))){
-   if(c.faces.length<2||!this.actor(m[1]))return false;
+   const lead=isLead(unquote(m[1]));
+   if(!lead&&(c.faces.length<2||!this.actor(m[1])))return false;
    const next={hidden:false};for(const arg of m[2].split(/[,，]/).filter(Boolean)){
     const [k,value]=arg.trim().split(/\s*[:：=]\s*/).map(unquote);
-    if(k==='expression'&&c.faces.includes(value))next.emotion=value;
+    if(k==='expression'&&(lead?leadFaces:c.faces).includes(value))next.emotion=value;
     else if(k==='position'&&['left','center','right'].includes(value))next.position=value;
     else return false;
    }
-   Object.assign(v,next);return true;
+   if(lead){
+    v.leadVisible=true;v.leadHidden=false;
+    if(next.emotion)v.leadEmotion=next.emotion;
+    if(next.position)v.leadPosition=next.position;
+   }else Object.assign(v,next);
+   return true;
   }
   if((m=l.match(/^\[chara_hide(?:\s*[:：]\s*([^\]]+))?\]$/i))){
-   if(c.faces.length<2||m[1]&&!this.actor(m[1].split(/[,，]/)[0]))return false;v.hidden=true;return true;
+   const who=unquote((m[1]||'').split(/[,，]/)[0]);
+   if(isLead(who)){v.leadVisible=false;v.leadHidden=true;return true}
+   if(c.faces.length<2||who&&!this.actor(who))return false;
+   v.hidden=true;return true;
   }
   if((m=l.match(/^\[cg\s*[:：]\s*"?([\w-]+)"?\s*\]$/i))){
    if(!Object.hasOwn(c.art,m[1]))return false;
@@ -95,11 +109,14 @@ export class SceneReader{
   if((m=l.match(/^\[direction\s*[:：]\s*([\w-]+)\s*([^\]]*)\]$/i))){
    const name=m[1];if(!effects.includes(name))return false;
    const duration=m[2].match(/duration\s*[:=]\s*(\d+(?:\.\d+)?)\s*(ms|s)?/i);
-   const ms=duration?Math.min(4500,Math.max(100,+duration[1]*(duration[2]==='s'?1000:1))):name==='slow_zoom'?2800:550;
+   const seconds=duration&&(duration[2]?.toLowerCase()==='s'||(!duration[2]&&+duration[1]<=20));
+   const ms=duration?Math.min(4500,Math.max(100,+duration[1]*(seconds?1000:1))):name==='slow_zoom'?2800:550;
+   const zoom=m[2].match(/(?:scale|zoom)\s*[:=]\s*(\d+(?:\.\d+)?)/i);
+   const scale=zoom?Math.max(1.01,Math.min(1.35,+zoom[1])):1.08;
    const strength=m[2].match(/(?:strength|intensity)\s*[:=]\s*(\w+)/i)?.[1];
    if(name==='fade_to_black')v.black=true;
    if(name==='fade_from_black')v.black=false;
-   if(this.fx.length<6)this.fx.push({name,ms,power:['strong','heavy','high'].includes(strength)?1.5:['light','soft','low'].includes(strength)?.6:1});
+   if(this.fx.length<6)this.fx.push({name,ms,...(name==='slow_zoom'?{scale}:{}),power:['strong','heavy','high'].includes(strength)?1.5:['light','soft','low'].includes(strength)?.6:1});
    return true;
   }
   let speaker='',kind='narration',to='',face=null;
@@ -110,14 +127,16 @@ export class SceneReader{
    if(short)m=[l,short[1],'main',short[2],short[3]];
   }
   if(m){
-   const who=m[1]?.trim()||c.name,me=['主人公','俺','自分','あなた','player','me'].includes(who);
+   const who=m[1]?.trim()||c.name,me=isLead(who);
    if(!me&&!this.actor(who))return false;
    if(!me&&m[3]&&!c.faces.includes(m[3]))return false;
-   if(me&&m[3]&&!['neutral','smile','angry','serious','embarrassed','flustered'].includes(m[3]))return false;
+   if(me&&m[3]&&!leadFaces.includes(m[3]))return false;
    speaker=me?'主人公':c.name;face=me?null:m[3];
    [kind,to='']=m[2].split(/[:：]/).map(s=>s.trim());kind=kind.toLowerCase();
    if(to&&!['主人公','俺','自分','あなた',c.id,c.name].includes(to))return false;
    l=unquote(m[4]);
+   if(kind==='thought'&&((l.startsWith('（')&&l.endsWith('）'))||(l.startsWith('(')&&l.endsWith(')'))))l=l.slice(1,-1).trim();
+   if(me&&m[3]&&l&&!forbidden.test(l))v.leadEmotion=m[3];
   }
   if(!l||forbidden.test(l))return false;
   if(face){v.emotion=face;v.hidden=false}

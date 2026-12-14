@@ -1,8 +1,8 @@
 // Loaded only on an explicit ?debug=1 launch. No Web Storage, headers,
 // network calls, analytics, console output or automatic clipboard access.
-import {systemPrompt,postMessage,generationOptions} from './story.js?v=3';
-import {allowedModel,labelFor} from './gemini.js?v=3';
-import {esc,icon,btn,cta} from './ui.js?v=3';
+import {systemPrompt,postMessage,generationOptions} from './story.js?v=4';
+import {allowedModel,labelFor} from './gemini.js?v=4';
+import {esc,icon,btn,cta} from './ui.js?v=4';
 
 const $=s=>document.querySelector(s);
 const sensitive=/^(?:authorization|x-goog-api-key|api[-_]?key|access[-_]?token|refresh[-_]?token|headers|secret|private[-_]?key|thoughtSignature)$/i;
@@ -110,5 +110,3 @@ export function createDebug({show,toast,getSettings,sensitiveValue}){
  }
  return {get prompt(){return applied},get tail(){return final},begin,reset,clear,handle,input}
 }
-
-

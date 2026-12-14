@@ -1,8 +1,10 @@
-import {defaultActions} from './scene.js?v=3';
-import {paint,leave,prepare,resumeMovie} from './stage.js?v=3';
-import {byId,tags,newStory,commonIntro,morning,addLog,begin,advanceDay,bookTurn,demoTurn,makePayload,SceneReader,draftLike,rewind,syncTurn,upgradeLog,cast} from './story.js?v=3';
-import {defaults,labelFor,allowedModel,pacificDay,fetchModels,generate} from './gemini.js?v=3';
-import {esc,icon,btn,cta,line,title,narrative,hub,profile,promise,play} from './ui.js?v=3';
+import {frame,prepareOpening,setOpeningArt} from './opening.js?v=4';
+import {createWriter,paceFrom} from './letters.js?v=4';
+import {defaultActions} from './scene.js?v=4';
+import {paint,leave,prepare,resumeMovie} from './stage.js?v=4';
+import {byId,tags,newStory,addLog,begin,advanceDay,bookTurn,demoTurn,makePayload,SceneReader,draftLike,rewind,syncTurn,upgradeLog,cast} from './story.js?v=4';
+import {defaults,labelFor,allowedModel,pacificDay,fetchModels,generate} from './gemini.js?v=4';
+import {esc,icon,btn,cta,line,title,narrative,hub,profile,promise,play} from './ui.js?v=4';
 
 const $=sel=>document.querySelector(sel);
 const stage=$('#stage'),sheets=$('#sheets'),note=$('#toast');
@@ -28,11 +30,14 @@ function put(k,o){
 }
 // No import, trace, special persistence or editor in a normal launch.
 const development=new URLSearchParams(location.search).get('debug')==='1';
-const lab=development?(await import('./debug.js?v=3')).createDebug({
+const lab=development?(await import('./debug.js?v=4')).createDebug({
  show,toast,getSettings:()=>({first:pref,selected:picks.slice(),model:v.model}),sensitiveValue:guard
 }):null;
 const devLink=()=>lab?line('dev:open','開発モード','tune','本文確認・プロンプト・設定コピー'):'';
 const initial=read('prefs',{});
+const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
+const writer=createWriter(refresh);
+let pace=paceFrom(initial.pace,initial.pace===undefined&&reducedMotion.matches);
 let picks=cleanIds(initial.picks);if(!picks.length)picks=defaults.slice();
 let pref=picks.includes(initial.first)?initial.first:picks[0];
 known=[...new Set([...known,...picks])];v.model=pref;
@@ -53,20 +58,39 @@ function getSave(k='auto'){
 }
 function save(){if(s)put('auto',snapshot())}
 function resetView(){
+ writer.reset();
  auto=false;v.tab='match';v.detail=null;v.filter='all';v.localTags=s?.tags.slice()||[];
  v.hidden=false;v.pending=false;v.draft='';v.writing=false;tabScroll=0;lastAction='';
 }
 function refresh(){
  clearTimeout(clock);
- if(busy||modal)return;
- if(s?.phase==='promise')clock=setTimeout(arrive,3550);
- if(auto&&['intro','morning'].includes(s?.phase))clock=setTimeout(next,3700);
+ const paused=!!(busy||modal||document.hidden||v.hidden);
+ writer.pause(paused);
+ if(paused||!writer.done())return;
+ if(s?.phase==='promise')clock=setTimeout(arrive,reducedMotion.matches?3300:3850);
+ if(auto&&['intro','morning'].includes(s?.phase))clock=setTimeout(next,2150+Math.min(frame(s).copy.length*25,1600));
 }
-function render(){
+function render({alreadyRead=false}={}){
  v.dev=!!lab;v.online=!!apiKey&&activeMode==='gemini';
+ v.echo=flow&&!flow.accepted&&flow.source===s?lastAction:'';
+ const opening=s?.phase==='intro'||s?.phase==='morning';
  const view=!s?title(!!getSave()):s.phase==='hub'?(v.detail?profile(s,v.detail):hub(s,v)):s.phase==='promise'?promise(s):s.phase==='play'?play(s,v):narrative(s,auto);
- if(s?.phase==='play'){paint(stage,s,v,view);refresh();return}
- leave();stage.innerHTML=view;
+ if(s?.phase==='play'){
+  paint(stage,s,v,view);
+  writer.bind(stage.firstElementChild,s.scene.pages[s.scene.cursor],alreadyRead?0:pace);
+  refresh();return;
+ }
+ leave();
+ if(opening){
+  if(!stage.querySelector('.openingView'))stage.innerHTML='<div class="novel full openingView"><div class="openingArt full"></div><div class="openingUI full"></div></div>';
+  const panel=stage.firstElementChild;
+  const f=frame(s);
+  setOpeningArt(panel.querySelector('.openingArt'),f);
+  panel.querySelector('.openingUI').innerHTML=view;
+  writer.bind(panel,s.phase+'-'+s.day+'-'+s.step,pace);
+ }else{
+  writer.reset();stage.innerHTML=view;
+ }
  if(v.pending)stage.insertAdjacentHTML('beforeend',btn('stop','生成を中止','inlineWait branchStop'));
  if(lab){
   const badge=btn('dev:open','DEV','devBadge','aria-label="開発モード"');
@@ -78,12 +102,11 @@ function render(){
    stage.querySelector('.chapter').outerHTML=badge;
   }
  }
- if(v.writing&&$('.pickDock'))$('.pickDock').scrollTop=9999;
  refresh();
 }
 function changed(){save();render()}
 function show(name,heading,body,glyph='',style='',goBack='close'){
- clearTimeout(clock);stage.inert=true;modal=name;
+ clearTimeout(clock);writer.pause(true);stage.inert=true;modal=name;
  sheets.innerHTML=`<div class="veil"><section role="dialog" aria-modal="true" aria-label="${esc(heading)}" class="sheet ${style}"><header>${glyph?`<i>${icon(glyph,23)}</i>`:''}<h3>${esc(heading)}</h3>${goBack?btn(goBack,icon('close'),'muted round','aria-label="閉じる"'):''}</header><div class="sheetBody scroll">${body}</div></section></div>`;
 }
 function dismiss(){
@@ -100,7 +123,7 @@ function ask(heading,text,label,callback,glyph='moon'){
 }
 function start(){
  dismiss();s=newStory();resetView();v.model=pref;
- addLog(s,'序章',commonIntro[0]);changed();
+ prepareOpening();logPage();changed();
 }
 function restore(item){
  if(item.mode==='gemini'&&!apiKey){onlineSlot=item;keyPanel('restore');return}
@@ -113,19 +136,23 @@ function home(){
 }
 function logPage(){
  if(s.phase==='play'){const p=s.scene.pages[s.scene.cursor];addLog(s,p.speaker||'地の文',p.text)}
- else if(s.phase==='morning'||s.phase==='intro')addLog(s,s.phase==='intro'?'序章':'朝',(s.phase==='intro'?commonIntro:morning(s))[s.step]);
+ else if(s.phase==='morning'||s.phase==='intro'){
+  const f=frame(s);
+  if(f.bio)addLog(s,'ひとこと',f.bio);
+  addLog(s,f.who||(s.phase==='intro'?'序章':'朝'),f.copy)
+ }
 }
 function stepStory(){
  if(s.phase==='play'){
   if(s.scene.cursor===s.scene.pages.length-1)return;
   s.scene.cursor++;
  }else if(s.phase==='intro'||s.phase==='morning'){
-  if(s.step<2)s.step++;
+  if(!frame(s).last)s.step++;
   else{s.phase=s.phase==='intro'?'morning':'hub';s.step=0;if(s.phase==='hub'){resetView();return}}
  }else return;
  logPage();
 }
-function next(){if(v.hidden){dispatch('restoreUI');return}if(flow&&(!flow.accepted||s.scene.cursor===s.scene.pages.length-1)){flow.advance=flow.accepted;return}stepStory();changed()}
+function next(){if(v.hidden){dispatch('restoreUI');return}if(writer.reveal())return;if(flow&&(!flow.accepted||s.scene.cursor===s.scene.pages.length-1)){flow.advance=flow.accepted;return}stepStory();changed()}
 function arrive(){
  if(!s||s.phase!=='promise')return;
  s.phase='play';logPage();changed();
@@ -181,7 +208,7 @@ const url=(href,label)=>`<a href="${href}" rel="noopener noreferrer" target="_bl
 const legal=url('https://ai.google.dev/gemini-api/terms?hl=ja','利用条件とデータの扱い');
 const privacy=`<div class="privacy">18歳以上対象のフィクションです。実在の人の個人情報や機密は入力しないでください。無料枠では、内容がサービス改善や人による確認に使われる場合があります。利用料金は設定によります。<br>${legal}</div>`;
 function keyPanel(target='switch',origin=''){
- connectTarget=target;modeOrigin=origin;
+ connectTarget=target;modeOrigin=origin;if(target==='start'||target==='restore')prepareOpening();
  const launch=target==='start'||target==='restore';
  const primary=apiKey?'接続中のキーで'+(launch?'始める':'続ける'):'接続を確認して'+(launch?'始める':'使う');
  show('key',launch?'プレイ前の設定':'Gemini API の設定',`<h2>Gemini API キーの入力</h2>
@@ -240,7 +267,11 @@ function models(){
 }
 function settings(origin=''){
  settingOrigin=origin;settingPicks=picks.slice();settingFirst=pref;
- show('settings','設定',devLink()+`<h2>生成モデルの設定</h2><p class="sub">プレイ中に切り替えたいモデルを選びます。</p>
+ const rates=[10,20,30,40,50,60,70,80,90,100,0];
+ const speed=rates.map(x=>'<option value="'+x+'"'+(x===pace?' selected':'')+'>'+(x?(x===40?'標準　':'')+x+'字 / 秒':'一括表示')+'</option>').join('');
+ show('settings','設定',devLink()+`<div class="paceRow"><label for="pace">文字送り</label><select id="pace">${speed}</select></div>
+ <p class="sub paceHint">表示中にタップすると、そのページを一度に読めます。</p><hr>
+ <h2>生成モデルの設定</h2><p class="sub">プレイ中に切り替えたいモデルを選びます。</p>
  <div class="connectBox">${line('setup',apiKey?'Gemini API　接続済み':'Gemini API　未接続','key',apiKey?'起動中だけ保持　・　変更 / 解除':'キーを登録して一覧を取得')}</div>
  <div class="keyLabel"><b>候補に表示</b><b id="count"></b></div>
  <div class="search">${icon('search',19)}<input id="search" placeholder="モデル名や ID で検索" type="search" autocomplete="off" aria-label="モデル検索"></div>
@@ -276,7 +307,7 @@ function data(){
 function clearData(){
  apiKey='';activeMode='demo';s=null;onlineSlot=null;resetView();memory.clear();lab?.reset();
  if(!development)try{for(const n of ['auto','slot1','slot2','slot3','counts','prefs'])localStorage.removeItem(prefix+n)}catch{}
- picks=known=defaults.slice();v.model=pref=defaults[0];dismiss();render();toast('このゲームのデータを消去しました。');
+ picks=known=defaults.slice();v.model=pref=defaults[0];pace=paceFrom(undefined,reducedMotion.matches);dismiss();render();toast('このゲームのデータを消去しました。');
 }
 function errorPanel(code){
  const [h,detail]=faults[code]||faults.network;
@@ -318,7 +349,7 @@ async function act(action,source=s,fork=-1){
  if(guard(JSON.stringify(payload))){toast('本文や設定にキーを含めないでください。');return}
  const job=new AbortController(),model=v.model,trace=lab?.begin(model,payload);
  const stats=daily();stats.sent[model]=(stats.sent[model]||0)+1;put('counts',stats);
- const state=flow={job,source,accepted:false,advance:false};
+ const state=flow={job,source,accepted:false,advance:false,wasWriting:v.writing};
  v.pending=true;v.writing=false;render();
  const scene=source.scene;
  const reader=new SceneReader(byId[scene.id],scene.visual||scene.pages.at(-1),(p,t)=>{
@@ -354,7 +385,9 @@ async function act(action,source=s,fork=-1){
   else if(turn.fallback)toast('選択肢がなかったため、続き方を補いました。');
  }else{
   trace?.finish(fault==='cancel'?'中止':(faults[fault]||faults.format)[0]);
-  render();
+  // A failed or cancelled request has not replaced the original page.
+  // Keep its completed cursor and restore the open composer with the draft.
+  v.writing=state.wasWriting;render({alreadyRead:source===s});
   if(fork>=0){editPast(fork,choice);toast(fault==='cancel'?'元の展開を残しました。':(faults[fault]||faults.format)[0]);return}
   if(fault==='cancel'){toast('生成を止めました。');return}
   if(modal)dismiss();errorPanel(faults[fault]?fault:'format')
@@ -375,8 +408,8 @@ function dispatch(action){
   case 'continue':{const item=getSave();if(item)restore(item);break}
   case 'title':home();break;
   case 'next':next();break;
-  case 'hide':v.hidden=true;stage.querySelector('.encounterView')?.classList.add('noUI');break;
-  case 'restoreUI':v.hidden=false;stage.querySelector('.encounterView')?.classList.remove('noUI');resumeMovie();break;
+  case 'hide':v.hidden=true;refresh();stage.querySelector('.encounterView')?.classList.add('noUI');break;
+  case 'restoreUI':v.hidden=false;refresh();stage.querySelector('.encounterView')?.classList.remove('noUI');resumeMovie();break;
   case 'stop':flow?.job.abort();break;
   case 'editPast':editPast(n);break;
   case 'regenerate':redo(n);break;
@@ -423,7 +456,7 @@ function dispatch(action){
   case 'toggleModel':toggleModel(known[n]);break;
   case 'apply':{
    picks=settingPicks.slice();pref=settingFirst;if(!s||!picks.includes(v.model))v.model=pref;
-   put('prefs',{picks,first:pref});save();const dest=settingOrigin;dismiss();render();if(dest==='models')models();toast('設定を保存しました。');break
+   pace=paceFrom(Number($('#pace').value));put('prefs',{picks,first:pref,pace});save();const dest=settingOrigin;dismiss();render();if(dest==='models')models();toast('設定を保存しました。');break
   }
  }
 }
@@ -431,7 +464,7 @@ let hold=0,startX=0,startY=0,consumeUntil=0;
 function clearHold(){clearTimeout(hold);hold=0}
 document.addEventListener('pointerdown',e=>{
  clearHold();
- if(s?.phase!=='play'||modal||v.hidden||v.writing||!e.target.closest('.storyWindow,.touchNext,.sceneUI')||e.target.closest('.pickDock,.top'))return;
+ if(s?.phase!=='play'||modal||v.hidden||v.writing||!e.target.closest('.storyWindow,.touchNext,.sceneUI,.encounterView')||e.target.closest('.pickDock,.top'))return;
  startX=e.clientX;startY=e.clientY;
  hold=setTimeout(()=>{if(!modal&&s?.phase==='play'){consumeUntil=performance.now()+750;dispatch('hide')}},500)
 });
@@ -439,6 +472,7 @@ document.addEventListener('pointermove',e=>{if(hold&&Math.hypot(e.clientX-startX
 for(const name of ['pointerup','pointercancel'])document.addEventListener(name,clearHold);
 document.addEventListener('click',e=>{
  if(performance.now()<consumeUntil){consumeUntil=0;return}
+ if(!modal&&e.target.closest('.storyWindow')&&writer.reveal())return;
  if(!modal&&e.target.closest('[data-advance]')){dispatch('next');return}
  if(!modal&&s?.phase==='play')resumeMovie();
  const b=e.target.closest('button[data-a]');
@@ -454,7 +488,8 @@ document.addEventListener('input',e=>{
 });
 document.addEventListener('change',e=>{if(e.target.id==='devRecent'){lab?.input(e);return}if(e.target.id==='first'){settingFirst=e.target.value;drawModels()}});
 document.addEventListener('keydown',e=>{
- if(e.isComposing)return;
+ if(e.isComposing||e.keyCode===229)return;
+ if(!modal&&e.key==='Enter'&&(e.metaKey||e.ctrlKey)&&e.target.matches('#stage textarea')){e.preventDefault();if(v.draft.trim()&&!e.repeat)dispatch('send');return}
  if(e.key==='Escape'){if(modal)cancel();else if(v.hidden)dispatch('restoreUI');else if(flow)dispatch('stop');else if(v.writing)dispatch('choices');else if(v.detail)dispatch('back');else if(s)menu();return}
  if(!modal&&!e.repeat&&['Enter',' '].includes(e.key)&&!e.target.closest('button, input, textarea, select, a')&&$('.touchNext')){e.preventDefault();next()}
 });
@@ -467,7 +502,7 @@ function viewport(){
 }
 window.visualViewport?.addEventListener('resize',viewport);window.visualViewport?.addEventListener('scroll',viewport);
 window.addEventListener('resize',viewport);window.addEventListener('pageshow',viewport);
-document.addEventListener('visibilitychange',()=>{if(document.hidden){clearTimeout(clock);if($('#secret'))$('#secret').type='password'}else refresh()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){clearTimeout(clock);writer.pause(true);if($('#secret'))$('#secret').type='password'}else refresh()});
 window.addEventListener('pagehide',()=>{if(flow){flow.job.abort();if(flow.accepted)save();flow=null;v.pending=false}if(lab){lab.reset();memory.clear();sheets.innerHTML=''}if($('#secret'))$('#secret').value='';apiKey='';if(busy){busy.abort();busy=null}});
 window.addEventListener('pageshow',e=>{if(e.persisted){if(lab){location.reload();return}dismiss();if(!apiKey&&activeMode==='gemini'){render();keyPanel('switch')}}});
 viewport();render();

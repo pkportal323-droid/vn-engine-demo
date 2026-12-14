@@ -58,7 +58,7 @@ test('剛志の橋とベンチは個別の画角、呼び名は再会にも反�
 test('単一背景・単一表情の人には不要な変更文法を渡さない',()=>{
  const s=newStory();s.phase='hub';begin(s,'dai');const text=makePayload(s,'手を振る').systemInstruction.parts[0].text;
  assert.ok(text.includes('wave'));assert.ok(!text.includes('steel'));
- assert.ok(!text.includes('chara_show:'));assert.ok(!text.includes('[bg:'));
+ assert.ok(!text.includes('chara_show: 大輔'));assert.ok(text.includes('chara_show: 主人公'));assert.ok(!text.includes('[bg:'));
 });
 test('生成失敗で利用中の場面・履歴が変わらない',()=>{
  const s=opener();s.phase='play';const before=JSON.stringify(s);
@@ -183,4 +183,3 @@ test('従来のセーブでも対面中のログと履歴がそろう行動は�
  upgradeLog(s);const fork=rewind(s,i);
  assert.equal(fork.scene.turns.length,0);assert.equal(fork.scene.pages.length,2);assert.equal(fork.scene.pages[1].speaker,'剛志');
 });
-

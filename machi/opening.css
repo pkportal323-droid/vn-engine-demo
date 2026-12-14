@@ -1,0 +1,143 @@
+/* machi / a seat across the table */
+.openingView{background:#211a28}
+.openingView:after{background:linear-gradient(#0a132f4a,transparent 16%,transparent 53%,#070e214c 83%,#070b2063)}
+.openingArt{pointer-events:none}
+.openingStill{
+ position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center;opacity:0;
+ transition:opacity .54s ease,transform 1.4s cubic-bezier(.19,.62,.24,1),filter .78s;
+ transform-origin:50% 31%;
+}
+.openingStill.onAir{opacity:1}
+.openingArt[data-shot=dish] .openingStill{transform:scale(1.88);transform-origin:50% 100%}
+.openingArt[data-shot=table] .openingStill{transform-origin:50% 100%}
+.openingArt[data-shot=glance] .openingStill{transform:scale(1.28)}
+.openingArt[data-shot=screen] .openingStill{transform:scale(1.22);transform-origin:57% 34%}
+.openingArt[data-shot=bio] .openingStill{transform:scale(1.26);transform-origin:57% 34%;filter:brightness(.86)}
+.openingArt[data-shot=buzz] .openingStill{transform:scale(1.14);transform-origin:48% 65%}
+.openingArt[data-shot=coffee] .openingStill{transform:scale(1.04);transform-origin:50% 12%}
+.openingArt[data-shot=buzz]:after{
+ content:"";position:absolute;inset:0;background:radial-gradient(ellipse 23% 9% at 43% 59%,#ff8ba0aa,transparent);
+ animation:chime .75s 2 ease-in-out both;mix-blend-mode:screen
+}
+@keyframes chime{0%,100%{opacity:0}50%{opacity:.88}}
+.openingUI{isolation:isolate;z-index:1}
+.openingUI .top,.openingUI .notice{z-index:4}
+.openingUI .dialog.narrative{
+ display:flex;align-items:flex-start;justify-content:flex-start;flex-direction:column;
+ left:3%;width:94%;height:clamp(164px,22.8%,202px);min-height:0;
+ border-radius:19px;padding:22px 19px 28px;border-color:#e5ecff63;
+ background:linear-gradient(145deg,#152641f0,#0b172afe);color:#e3efff;box-shadow:0 7px 30px #0308205c;
+ backdrop-filter:blur(11px);-webkit-backdrop-filter:blur(11px);overflow:visible;animation:none;
+}
+.openingUI .dialog.narrative p{font-size:clamp(14.5px,4cqw,16.6px);line-height:1.78;letter-spacing:.012em;font-weight:500;line-break:strict;width:100%}
+.openingUI .leadVoice,.openingUI .asideVoice{--chip:#9dd6ff}
+.openingUI .asideVoice{--chip:#ffd9a3}
+.openingUI .openingName{
+ position:absolute;display:flex;align-items:center;left:14px;top:-16px;
+ padding:5px 14px 6px;border-radius:11px;
+ background:var(--chip);color:#101d35;font-size:13px;line-height:1.36;letter-spacing:.02em;
+ border:1px solid #fff8;box-shadow:0 3px 10px #0b1f362e
+}
+.openingUI .asideVoice p{color:#fff4de}
+.openingUI .leadVoice p{color:#d9f1ff}
+.openingUI .arrowDown{bottom:10px;right:16px;color:#fdb3bb}
+.openingUI .arrowDown small{font-weight:700;color:inherit}
+.introBio{
+ position:absolute;z-index:2;left:8%;width:84%;bottom:calc(var(--bottom) + clamp(164px,22.8%,202px) + 44px);
+ pointer-events:none;padding:14px 17px 15px;border-radius:19px;background:#fffffff5;
+ border:1px solid #ffffffc9;box-shadow:0 12px 40px #101a334d;
+ animation:notice .36s ease-out;color:var(--ink)
+}
+.introBio>div{display:flex;align-items:center;justify-content:space-between}
+.introBio b{font-size:12px;color:var(--slate)}
+.introBio .brand{font-size:18px}
+.introBio .brand img{width:23px}
+.introBio p{font-weight:650;white-space:pre-line;font-size:clamp(14px,3.7cqw,16px);margin-top:9px;line-height:1.68}
+/* Reserve all line breaks while the actual strings are being revealed. */
+[data-letters] .unread{visibility:hidden}
+.spelling .arrowDown,.spelling .lineEnd,.spelling .tinyModel{visibility:hidden}
+.spelling .pickDock{visibility:hidden;pointer-events:none}
+.spelling .storyText{cursor:pointer}
+.encounterView:not(.spelling) .finalTouch{display:none}
+.encounterView:not(.spelling) .pickDock:not(.writing){animation:offer .19s ease-out both}
+@keyframes offer{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}
+.paceRow{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:3px}
+.paceRow label{font-size:17px;font-weight:800}
+.paceRow select{width:60%;appearance:auto;padding:10px;border:1px solid #c9d4e3;border-radius:13px;background:#f7f9fb;line-height:1.45}
+.paceHint{margin-bottom:15px}
+.myName{display:flex;align-items:center;gap:14px}
+.myName h2{font-size:22px;margin-bottom:3px}
+.myName strong{font-size:14px}
+.myName small{margin-left:5px}
+.myPortrait{width:72px;aspect-ratio:1;overflow:hidden;border-radius:24px;border:1px solid #c2d2df;background:linear-gradient(#9bcbeb,#f9e3cc)}
+.myPortrait img{width:100%;height:100%;object-fit:cover}
+.myName+.sub{margin-top:14px}
+/* Change a sprite's atlas position, not its image, so expressions cannot flash. */
+.leadBust{
+ display:block;position:absolute;z-index:0;bottom:100%;width:clamp(107px,33cqw,158px);aspect-ratio:1;
+ background-image:url('./media/lead.webp');background-size:300% 200%;
+ background-position:var(--faceX,0%) var(--faceY,0%);background-repeat:no-repeat;
+ margin-bottom:-4px;pointer-events:none;filter:drop-shadow(0 1px 4px #07152a70)
+}
+.leadBust.at-left{left:-5px}
+.leadBust.at-right{right:-5px}
+.leadBust.at-center{left:50%;transform:translateX(-50%)}
+.leadBust.face-smile,.leadBust.face-flustered{--faceX:50%}
+.leadBust.face-serious,.leadBust.face-angry{--faceX:100%}
+.leadBust.face-embarrassed,.leadBust.face-flustered,.leadBust.face-angry{--faceY:100%}
+.storyWindow.withBust .speakerTag{z-index:1}
+.encounterView:not(.spelling) .storyWindow.hasPick .leadBust{
+ width:51px;bottom:auto;left:9px;right:auto;top:-35px;transform:none;
+ background-color:#394f6f;border:1px solid #fffc;border-radius:50%;box-shadow:0 3px 10px #0004
+}
+.encounterView:not(.spelling) .storyWindow.hasPick .leadBust.at-right{left:auto;right:9px}
+.encounterView:not(.spelling) .storyWindow.hasPick .leadBust.at-center{left:50%;transform:translateX(-50%)}
+.encounterView:not(.spelling) .storyWindow.hasPick .leadBust.at-left+.speakerTag{left:67px}
+.encounterView:not(.spelling) .storyWindow.hasPick.withBust+.pickDock{bottom:calc(var(--textH) + var(--bottom) + 40px)}
+.storyWindow.kind-action{color:#ddf0ff}
+/* Keep the same warm apartment shot as the hero contacts a match. */
+.greeting{background:#111b30}
+.greeting .dawn{filter:none;transform:scale(1.04);animation:coffeeZoom 4s ease-out both}
+@keyframes coffeeZoom{from{transform:scale(1)}to{transform:scale(1.08)}}
+.greeting:after{content:"";position:absolute;inset:0;background:linear-gradient(transparent 32%,#07122618 48%,#091429cc)}
+.connecting{position:absolute;z-index:1;left:5%;right:5%;bottom:calc(var(--bottom) + 1%);display:grid;justify-items:center}
+.contact{
+ position:relative;display:flex;gap:10px;background:#fffffff7;border:1px solid #fff;color:var(--ink);
+ border-radius:34px;min-height:50px;align-items:center;padding:4px 17px 4px 5px;box-shadow:0 3px 17px #0f18344c;
+ margin:0 auto -15px 16px;z-index:1;font-size:15px;animation:notice .24s both
+}
+.contact .portrait{width:41px;height:41px;border-radius:50%}
+.contact>svg{color:var(--hot)}
+.connecting .bridgeLine{width:100%;padding:28px 20px 21px;min-height:152px;box-shadow:0 16px 36px #0c142546}
+.connecting .bridgeLine b{color:#99d5ff}
+.connecting .bridgeLine p{font-weight:550;font-size:clamp(14px,3.88cqw,16px);line-height:1.7;text-wrap:pretty}
+.connecting>svg{margin-top:13px;animation:bob 1.45s infinite}
+@media(max-width:354px){
+ .openingUI .dialog.narrative{padding:19px 14px 24px}
+ .openingUI .dialog.narrative p{font-size:14px;line-height:1.7}
+ .introBio{left:6%;width:88%;padding:12px 15px;bottom:calc(var(--bottom) + clamp(164px,22.8%,202px) + 34px)}
+ .connecting .bridgeLine{padding-inline:15px}
+ .myName h2{font-size:20px}
+}
+@media(max-height:610px){
+ .connecting .bridgeLine{min-height:135px;padding-block:23px 14px}
+ .connecting>svg{margin-top:8px}
+ .openingUI .dialog.narrative{height:158px}
+ .introBio{bottom:calc(var(--bottom) + 190px)}
+ .openingUI .dialog.narrative p{font-size:14px;line-height:1.66}
+ .leadBust{width:94px}
+}
+@media(max-height:550px){
+ .encounterView:not(.spelling) .storyWindow.hasPick.withBust+.pickDock.writing{bottom:var(--bottom)}
+ .spelling .leadBust{width:80px}
+}
+@media(orientation:landscape) and (max-height:550px){
+ .openingUI .dialog.narrative{height:138px;padding:15px}
+ .openingUI .dialog.narrative p{line-height:1.57;font-size:14px}
+ .introBio{left:auto;right:3%;width:44%;bottom:calc(var(--bottom) + 160px)}
+ .openingStill{object-position:50% 22%}
+ .openingArt[data-shot=dish] .openingStill{object-position:50% 85%;transform:scale(1.18)}
+}
+@media(prefers-reduced-motion:reduce){
+ .openingStill,.connecting *,.greeting .dawn,.openingArt:after,.introBio,.encounterView .pickDock{transition:none!important;animation:none!important}
+}
