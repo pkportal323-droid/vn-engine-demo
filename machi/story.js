@@ -1,5 +1,5 @@
-import {effects,movies,defaultActions,leadFaces} from './scene.js?v=4';
-export {SceneReader,interpret} from './scene.js?v=4';
+import {effects,movies,defaultActions,leadFaces} from './scene.js?v=5';
+export {SceneReader,interpret} from './scene.js?v=5';
 // machi — story model, kept independent of the UI, storage and network.
 // Actor ids, backgrounds, expressions, CGs and their regions are allowlists.
 export const tags = ['会社員','筋トレ','散歩','アウトドア','読書','珈琲','料理','犬好き','ランニング','写真','釣り','映画'];
@@ -8,27 +8,45 @@ export const cast = [
    tags:['筋トレ','犬好き','釣り'],place:'川沿い',sites:['橋のたもと','川沿いのベンチ'],
    faces:['neutral','serious','smile','embarrassed','flustered','angry'],art:{steel:['full','face','mark'],riverside:['full','lamp']},
    line:'仕事帰り。会って相性を見たい。',bio:'普段は鉄工所で働いてます。口数は少ないけど、気が合えばよく笑います。仕事帰りなら作業着のままで。',voice:'物静かで愛想を振りまかない。打ち解けると軽い関西弁。自分が補修した橋の話になると饒舌。',
-   meet:'日が傾いた川辺。作業用の革エプロンをつけた大柄な男が、手すりから体を起こした。',hi:'剛志です。……写真より怖い？\n今、笑ったつもりやねんけど。',open:['笑って、手を差し出す','「この橋、直してるんですか？」'],detail:'ここの継ぎ目、俺が直したんよ。誰も見んとこやけど、通るたびに気になる。',hook:'橋の継ぎ目の話をした。',invite:'ちょっと座ろか。缶コーヒー、どっちがええ？',again:'また来てくれたんや。今度はちゃんと笑えてるやろ？'},
+   meet:'橋の下。作業用の革の前掛けをした男が、手すりから体を起こした。俺を見たまま、眉間にぎゅっと皺が寄る。',
+   aside:'……睨まれてる？　いや、よく見ると口の端が、ちょっとだけ。',reaction:'flustered',
+   returnVisit:'前掛けの金具が鳴る。振り向いた剛志は、もう目尻に皺を寄せていた。',after:'窓の外で金属のぶつかる音がした。橋の下で初めて見た、剛志の不器用な笑顔を思い出す。',
+   hi:'剛志です。……写真より怖い？\n今、笑ったつもりやねんけど。',open:['笑って、手を差し出す','「この橋、直してるんですか？」'],detail:'ここの継ぎ目、俺が直したんよ。誰も見んとこやけど、通るたびに気になる。',hook:'橋の継ぎ目の話をした。',invite:'ちょっと座ろか。缶コーヒー、どっちがええ？',again:'また来てくれたんや。今度はちゃんと笑えてるやろ？'},
  {id:'dai',name:'大輔',age:34,job:'営業職',body:'178 cm  /  89 kg',role:'リバ',
    tags:['会社員','筋トレ','散歩'],place:'遊歩道',sites:['遊歩道'],faces:['neutral'],art:{wave:['full','face','hand']},
    line:'まず会ってみよう。あとは二人で。',bio:'日が落ちる頃、川沿いを歩くのが好き。気が合ったら時間を気にせずに過ごしたい。',voice:'率直で気取らない。人の話を聞くときは少し首を傾ける。',
-   meet:'川面を渡る風が、緑のシャツを揺らす。写真と同じ顔が、こちらを見て片手を上げた。',hi:'お、こっち。すぐ分かったよ。\nこのあと、どうしたい？',open:['川沿いを少し歩く','もう少し近くで話す'],detail:'あの奥の建物、七時になると窓の明かりが一斉に消えるんだ。ちょっと見てて。',hook:'川沿いの灯りを眺めた。',invite:'そろそろ腹減らない？　もう少しここにいる？',again:'前よりいい風だ。あんたに会うと歩く時間が長くなるな。'},
+   meet:'遊歩道の向こうで、緑のシャツの男が片手を上げた。俺は念のため、一度うしろを振り返った。',
+   aside:'前に、知らない男に思いっきり手を振り返したことがあるんだよな。',reaction:'embarrassed',
+   returnVisit:'大輔が片手を上げた。今日は後ろを確かめずに、俺も手を上げた。',after:'目が覚めて、枕元のスマホに手を伸ばす。昨日、俺が振り返ったときの大輔の笑い顔を、ふと思い出した。',
+   hi:'こっち、こっち。後ろの人じゃなくて、あんた。\n……よかった。やっと目が合った。',open:['川沿いを少し歩く','もう少し近くで話す'],detail:'あの奥の建物、七時になると窓の明かりが一斉に消えるんだ。ちょっと見てて。',hook:'川沿いの灯りを眺めた。',invite:'そろそろ腹減らない？　もう少しここにいる？',again:'前よりいい風だ。あんたに会うと歩く時間が長くなるな。'},
  {id:'haru',name:'晴人',age:29,job:'スポーツトレーナー',body:'175 cm  /  81 kg',role:'ウケ',
    tags:['ランニング','アウトドア','筋トレ'],place:'公園',sites:['桜並木'],faces:['neutral'],art:{runner:['full','face','hand']},
    line:'短い時間でも、会えたら嬉しい！',bio:'明るいうちにさくっと。走るのはひとりでも、休憩はふたりがいい。',voice:'快活。敬語の中にときどき本音が漏れて照れる。',
-   meet:'薄い花びらが風に舞うたび、黄色いランニングシャツが少しずつ近づいてきた。',hi:'お待たせしました！　実は、少し前からあそこの角で待ってました。',open:['「もしかして緊張してる？」','一緒にストレッチをする'],detail:'この道、毎日走ってるんです。今日だけ、曲がり角までやけに長く感じたな。',hook:'桜の下でひと休みした。',invite:'冷たいの、買いません？　ひと息ついたら、もうちょい一緒にいたいです。',again:'今日はまっすぐ来ました。わかります？　ちょっとだけ、慣れたんです。'},
+   meet:'桜並木の向こうで、黄色いシャツが角から覗いては引っ込んだ。三度目に、ようやくこっちへ走ってくる。',
+   aside:'見なかったことにしよう。……だめだ、顔がにやける。',reaction:'smile',
+   returnVisit:'桜の下、晴人がこっちを見て手を振っている。今度は角に隠れない。',after:'昨日の服に、小さい桜の花びらが一枚。晴人が走ってきた、あの並木のだ。',
+   hi:'お待たせしました！　実は、少し前からあそこの角で待ってました。',open:['「もしかして緊張してる？」','一緒にストレッチをする'],detail:'この道、毎日走ってるんです。今日だけ、曲がり角までやけに長く感じたな。',hook:'桜の下でひと休みした。',invite:'冷たいの、買いません？　ひと息ついたら、もうちょい一緒にいたいです。',again:'今日はまっすぐ来ました。わかります？　ちょっとだけ、慣れたんです。'},
  {id:'shu',name:'修平',age:41,job:'設計事務所勤務',body:'182 cm  /  95 kg',role:'タチ',
    tags:['会社員','料理','映画'],place:'玄関',sites:['玄関'],faces:['neutral'],art:{doorway:['full','face']},
    line:'うちでのんびり。気軽にどうぞ。',bio:'今日は家でゆっくりしたい気分。無理せず、お互いのペースが合えば。',voice:'柔らかい低い声で話す。慎重で、相手にきちんと確かめる。',
-   meet:'チャイムを鳴らす前に扉が開き、髭の男がばつの悪そうな顔で笑った。',hi:'あ、ごめん。玄関でずっと待ってた。\n……ひとまず、ここで話す？',open:['「そのシャツ、似合ってる」','手土産の袋を渡す'],detail:'この照明、自分で選んだんだ。だいぶ明るすぎたかな。君の顔を見たら、これでよかった。',hook:'玄関灯の話で笑い合った。',invite:'もうちょっと話したいな。君がよければだけど。',again:'今日はチャイムを待とうと思ってたのに、また開けちゃったな。'},
+   meet:'インターホンに指を伸ばしたところで扉が開いた。俺の人差し指のすぐ先に、紺のシャツの分厚い胸板。',
+   aside:'危なかった。初対面でいきなり、胸を押すところだった。',reaction:'flustered',
+   returnVisit:'今度こそ先に押そうと指を伸ばした。玄関の向こうから、もう修平の笑い声がする。',after:'朝、宅配のチャイムに起こされた。そういえば昨日、修平の家では押せなかったな。',
+   hi:'あ、ごめん。玄関でずっと待ってた。\n……ひとまず、ここで話す？',open:['「そのシャツ、似合ってる」','手土産の袋を渡す'],detail:'この照明、自分で選んだんだ。だいぶ明るすぎたかな。君の顔を見たら、これでよかった。',hook:'玄関灯の話で笑い合った。',invite:'もうちょっと話したいな。君がよければだけど。',again:'今日はチャイムを待とうと思ってたのに、また開けちゃったな。'},
  {id:'yu',name:'悠人',age:33,job:'図書館司書',body:'175 cm  /  84 kg',role:'ウケ',
    tags:['読書','珈琲','散歩'],place:'古書店',sites:['店先'],faces:['neutral'],art:{book:['full','face','book']},
    line:'落ち着いたところで、二人きりで。',bio:'本屋に寄った帰りです。初めて会う人とは、焦らず目を見て話したい。',voice:'丁寧で少し照れ屋。好きな本の話になると早口になる。',
-   meet:'古書店の前。店先に一人、読みかけの本を閉じたり開いたりしている男がいる。',hi:'すみません、本に夢中になって。……いや、実は同じ行をずっと読んでました。',open:['どんな本か聞いてみる','目を合わせて笑う'],detail:'短編集なんです。いちばん好きな話は二ページしかなくて。……よかったら、隣で読みます？',hook:'二ページの短編を読んだ。',invite:'読み終わっても、もう少し一緒にいられますか。',again:'この間の続き、見つけましたよ。きっと気に入ると思って。'},
+   meet:'古書店の軒先。眼鏡の奥の視線が、文庫本の一番上から一番下へ。もう一度、一番上から。',
+   aside:'あと一枚、ページをめくったら声をかけよう。……めくらないな。',reaction:'serious',
+   returnVisit:'悠人の手に、見覚えのある背表紙が二冊。俺と目が合うと、片方をそっと差し出した。',after:'読みかけの本を手に取る。昨日の悠人みたいに、俺も同じ一行を三回読んでいた。',
+   hi:'すみません、本に夢中になって。……いや、実は同じ行をずっと読んでました。',open:['どんな本か聞いてみる','目を合わせて笑う'],detail:'短編集なんです。いちばん好きな話は二ページしかなくて。……よかったら、隣で読みます？',hook:'二ページの短編を読んだ。',invite:'読み終わっても、もう少し一緒にいられますか。',again:'この間の続き、見つけましたよ。きっと気に入ると思って。'},
  {id:'sei',name:'誠',age:44,job:'自家焙煎の喫茶店主',body:'180 cm  /  92 kg',role:'リバ',
    tags:['珈琲','料理','写真'],place:'喫茶店',sites:['カウンター'],faces:['neutral'],art:{roast:['full','face']},
    line:'店を閉めたあとなら、ゆっくり。',bio:'ひと仕事終えた夜に、肩の力を抜ける相手を探してます。甘い物は好き？',voice:'気風がよく、相手をからかうのも好き。ときどき関西弁がのぞく。',
-   meet:'看板はもう消えている。ガラス戸の向こうで、白い顎髭の男が手招きしていた。',hi:'いらっしゃい……あかんな、職業病や。\n今日はお客さんやなかったね。',open:['「じゃあ、お邪魔します」','カウンターの隣を勧める'],detail:'閉店後にだけ出す豆があるんよ。苦いけど、最後にちょっと甘い。',hook:'閉店後の店でコーヒーを飲んだ。',invite:'そろそろ一杯だけ淹れよか。ええ香りするで。',again:'今日こそ、いらっしゃいは言わんぞ。……おかえり。'}
+   meet:'喫茶店の札は、もう「本日終了」だ。帰ろうとした俺の背中に、カラン、とドアのベルが鳴った。',
+   aside:'客じゃなくて、俺を待っててくれたのか。',reaction:'embarrassed',
+   returnVisit:'ドアのベルが鳴る。いつもの挨拶を言いかけて、誠が慌てて口をつぐんだ。',after:'インスタントの袋を開けたら、ふっと珈琲が香った。昨日、誠がドアを開けた瞬間と同じ匂いがする。',
+   hi:'いらっしゃい……あかんな、職業病や。\n今日はお客さんやなかったね。',open:['「じゃあ、お邪魔します」','カウンターの隣を勧める'],detail:'閉店後にだけ出す豆があるんよ。苦いけど、最後にちょっと甘い。',hook:'閉店後の店でコーヒーを飲んだ。',invite:'そろそろ一杯だけ淹れよか。ええ香りするで。',again:'今日こそ、いらっしゃいは言わんぞ。……おかえり。'}
 ];
 export const byId=Object.fromEntries(cast.map(c=>[c.id,c]));
 export const commonIntro=['この街での暮らしにも、少しずつ慣れてきた。けれど休日の朝は、まだ手持ち無沙汰だ。','昨夜、ふと思い立って入れたアプリ。プロフィールに書いたのは、ただひと言。','「まずは、会ってみたいです。」'];
@@ -49,8 +67,14 @@ function page(c,text,speaker='',emotion='neutral',extra={}){return {text,speaker
 export function begin(s,id){
  if(s.phase!=='hub'||!Object.hasOwn(byId,id)||(!s.candidates.includes(id)&&!s.met[id]))throw Error('今は会えません');
  const c=byId[id],seen=s.met[id],again=!!seen,nickname=seen?.nickname;
- const lead=again?(nickname? '「'+nickname+'」と、聞き覚えのある声がした。振り向くと、'+c.name+'が笑っている。':c.name+'を見つけた。前回よりも近いところで、自然に足を止めた。'):c.meet;
- s.phase='promise';s.step=0;s.scene={id,reunion:again,cursor:0,turns:[],nickname:nickname||'',pages:[page(c,lead,'',again&&id==='go'?'smile':'neutral'),page(c,again?c.again:c.hi,c.name,again&&id==='go'?'smile':'neutral')],actions:again?['「また会いたかった」','前に会った日の話をする']:c.open.slice()};
+ // These are authored shots, not executable cues from generated text. Saved
+ // encounters keep their original pages and cursor; this runs only on a new visit.
+ const lead=again?(nickname?'「'+nickname+'」\n':'')+c.returnVisit:c.meet;
+ const mood=again&&id==='go'?'smile':'neutral';
+ const pages=[page(c,lead,'',mood,{shot:'shoulder'})];
+ if(!again)pages.push(page(c,c.aside,'主人公',mood,{shot:'reverse',kind:'thought',leadEmotion:c.reaction}));
+ pages.push(page(c,again?c.again:c.hi,c.name,mood));
+ s.phase='promise';s.step=0;s.scene={id,reunion:again,cursor:0,turns:[],nickname:nickname||'',pages,actions:again?['「また会いたかった」','前に会った日の話をする']:c.open.slice()};
  addLog(s,'連絡',c.name+'にメッセージを送った。');
 }
 export function advanceDay(s){
@@ -60,7 +84,7 @@ export function advanceDay(s){
    const c=byId[sc.id],old=s.met[c.id]||{count:0,archive:[]};
    const last=sc.turns.at(-1),topic=last?last.action.slice(0,25):c.place+'で顔を合わせた。';
    s.met[c.id]={count:old.count+1,last:s.day,topic,nickname:sc.nickname,archive:[...old.archive,...sc.turns].slice(-12)};
-   s.yesterday=c.name+'と別れたときの表情が、ふと頭に浮かんだ。';
+   s.yesterday=old.count?c.name+'に、もう一度会った。初めて会った日のことも、まだはっきり覚えてる。':c.after;
    addLog(s,'帰り道',c.name+'と別れた。');
  }else{s.yesterday='昨日はひとりで、のんびり過ごした。';addLog(s,'休日','今日は誰にも会わなかった。')}
  s.day++;s.phase='morning';s.step=0;s.scene=null;s.candidates=roll(s);s.likes=[];
@@ -68,13 +92,18 @@ export function advanceDay(s){
 export function morning(s){
  return [s.yesterday||'カーテンの隙間から、朝日が差してる。',s.candidates.length?'スマホが短く震えた。通知に写る見慣れない顔が、少し気になった。':'今朝は新しい通知がない。前に会った人を、また誘ってみようか。','コーヒーをひと口飲んで、アプリを開いた。'];
 }
+function remember(p){
+ if(!p.speaker||p.continued)return p.text;
+ const kind=p.kind==='thought'?'の心の声':p.kind==='whisper'?'の小声':'';
+ return p.speaker+kind+'：'+p.text;
+}
 export function bookTurn(s,action,t){
  if(s.phase!=='play'||!s.scene||!t.pages.length||!t.actions.length)throw Error('turn');
  const sc=s.scene;
  const replay=checkpoint(s);
  const m=action.match(/(?:「|^)([ぁ-ゖァ-ヺ一-龯A-Za-z]{1,8})(?:って|と)呼んで/);
  if(m&&!['なん','何','どう'].includes(m[1])) sc.nickname=m[1];
- const pair={action,body:t.pages.map(p=>(p.speaker&&!p.continued?p.speaker+'：':'')+p.text).join('\n')};
+ const pair={action,body:t.pages.map(remember).join('\n')};
  sc.turns=[...sc.turns,pair].slice(-24);sc.visual=t.visual;sc.pages=t.pages;sc.actions=t.actions;sc.cursor=0;addLog(s,'あなた',action,{replay});trimPool(s);
 }
 // Snapshots retain small references to past turns, not recursively nested saves.
@@ -139,7 +168,7 @@ export function syncTurn(s,t){
  sc.pages=t.pages;
  sc.visual=t.visual;
  sc.actions=t.actions.length?t.actions:defaultActions();
- sc.turns.at(-1).body=t.pages.map(p=>(p.speaker&&!p.continued?p.speaker+'：':'')+p.text).join('\n');
+ sc.turns.at(-1).body=t.pages.map(remember).join('\n');
 }
 export const systemPrompt=`現代日本のビジュアルノベルの小説家としてシナリオを執筆してください。地の文が少なめのライトノベル風の文体にしてください。
 【分量】1回の応答で、地の文と台詞の本文だけで必ず日本語1000文字以上。`;
@@ -177,16 +206,52 @@ export function makePayload(s,action,custom=systemPrompt,tail=postMessage){
  const sc=s.scene,c=byId[sc.id],now=sc.visual||sc.pages.at(-1),memory=s.met[c.id];
  const sheet={主人公:{設定:'新しい街に越してきた成人男性、32歳。',属性:s.tags,呼び名:sc.nickname||'未指定',表情:leadFaces},相手:{名前:c.name,年齢:c.age,職業:c.job,属性:c.role,人物像:c.bio,話し方:c.voice},会った回数:(memory?.count||0)+1,固定場所:c.place,現在地:now.site,背景:c.sites,表情:c.faces,CGと各フォーカス:c.art};
  const text=[custom,scriptRules(c),'【人物・アセット】'+JSON.stringify(sheet)].join('\n\n');
- const context={過去の対面履歴:recent(memory?.archive,5200),今回の確定履歴:recent(sc.turns),直前の場面:sc.pages.slice(-3).map(p=>p.text),今回の行動:action};
+ const context={過去の対面履歴:recent(memory?.archive,5200),今回の確定履歴:recent(sc.turns),直前の場面:sc.pages.slice(-3).map(remember),今回の行動:action};
  return {systemInstruction:{parts:[{text}]},contents:[{role:'user',parts:[{text:JSON.stringify(context)}]},{role:'user',parts:[{text:tail}]}],generationConfig:{...generationOptions}};
 }
 
+// Spoken beats belong to the fixed trial, not the prompt. Use only sites and
+// cuts already available to this person. Invoking free input remains optional.
+const firstReplies={
+ dai:[
+  ['歩きだした大輔が、半歩ぶん速度を落とした。並んだところで、こっちを見る。','あの餃子の店、一人じゃ多いって書いてたろ。俺、結構食べるけど。相席、まだ空いてる？','full'],
+  ['大輔は片手を上げたまま、俺にしか聞こえないくらい、声を落とした。','このくらい？　俺は、もう半歩くらいでもいいよ。','hand']
+ ],
+ haru:[
+  ['晴人が思いきり頷いた。','はい！　あ、見ます？　今日いちばん心拍数が高いの、走ってたときじゃなくて今です。','face'],
+  ['ふたりで肩を回す。一度、手の甲がぶつかった。次はどっちも、ちょっと小さく回した。','……仕事なら、ここで「もっと大きく」って言うんですけどね。','hand']
+ ],
+ shu:[
+  ['修平が自分の襟に触れた。','ほんとに？　じゃあ、これにしてよかった。……実は三回着替えた。','face'],
+  ['袋を受け取った修平が、包みの店名を見て吹き出した。','ちょっと待って。冷蔵庫、見てくれる？　まったく同じの、買ってあるから。','full']
+ ],
+ yu:[
+  ['悠人が本を差し出す。見開きの真ん中に、一行だけ、鉛筆で線が引いてあった。','短編集です。誰かが引いた、この線が好きで。……ここ、僕も立ち止まったんです。','book'],
+  ['眼鏡の奥の目が、まっすぐこっちを向く。悠人も笑う。しおりを挟まず、本を閉じた。','あ。……いいや。今は、こっちの続きが気になるので。','face']
+ ],
+ sei:[
+  ['誠が声をたてて笑った。','その「お邪魔します」、ええなあ。毎日聞くのは、たいてい「まだ開いてます？」やから。','face'],
+  ['カウンターの隣の椅子を引いた。誠は意外そうに俺を見て、ゆっくり腕をほどいた。','ええんか、こっち側に座っても。……この店、こんなふうに見えるんやな。','full']
+ ]
+};
 export function demoTurn(s,action){
  const x=s.scene,c=byId[x.id],n=x.turns.length;
  const nameQuestion=/(呼べば|お名前|なんて呼|名前(を|って|は|、)|自己紹介)/.test(action),close=/(握|近|笑|隣|側|手を|会いた|気にな|目を)/.test(action);
- let lead,reply,options,focus='full',cg='',site=x.pages.at(-1).site,emotion=c.id==='go'?(n%3===0?'smile':n%3===1?'embarrassed':'serious'):'neutral';
+ let lead,reply,options,focus='full',cg='',site=x.pages.at(-1).site,emotion=c.id==='go'?(close?'embarrassed':'smile'):'neutral';
  const shownName=x.nickname?x.nickname+'、':'';
- if(nameQuestion){lead=c.name+'はひと呼吸おいて笑った。';reply=c.name+'、でいいよ。そっちは？\nなんて呼ばれたい？';options=['自分も下の名前を伝える','「ケンって呼んで」'];focus='face'}
+ const start=n===0&&!x.reunion?c.open.indexOf(action):-1;
+ const profile=c.id==='dai'&&s.opening===4;
+ if(start>=0&&firstReplies[c.id]&&!(c.id==='dai'&&start===0&&!profile)){
+   [lead,reply,focus]=firstReplies[c.id][start];
+   options=profile&&start===0?['「もちろん。二皿頼もう」','「実は、俺一人で二皿いける」']:['「なんて呼べばいい？」','少しの間、隣に並んでいる']
+ }else if(profile&&n===1&&!x.reunion&&x.turns[0].action===c.open[0]&&/二皿/.test(action)){
+   lead='大輔はちょっと考えて、指を四本立てた。';
+   reply=action.includes('一人で')?'じゃあ四皿だな。俺も二皿いける。……あんた、誘い方うまいな。':'いや、四皿にしよう。最後の一個、あんたに譲れる気がしない。';
+   options=['「最後の一個は、半分ずつで」','一緒に店まで歩く'];focus='face'
+ }else if(profile&&n===2&&!x.reunion&&x.turns[0].action===c.open[0]&&/二皿/.test(x.turns[1].action)&&/最後の一個|一緒に店/.test(action)){
+   lead='店までの道を、誰かと並んで歩くのは初めてだ。';reply='最後の一個は、半分こしようか。……大きいほう、どっちが取る？';focus='face';
+   options=['「じゃあ、俺が分ける役な」','「なんて呼べばいい？」']
+ }else if(nameQuestion){lead=c.name+'はひと呼吸おいて笑った。';reply=c.name+'、でいいよ。そっちは？\nなんて呼ばれたい？';options=['自分も下の名前を伝える','「ケンって呼んで」'];focus='face'}
  else if(/って呼んで|と呼んで|下の名前/.test(action)){lead='自分の呼び名を、ゆっくりと伝えた。';reply='いいね。じゃあ、次に会ったときもそう呼んでいい？';options=['「うん、約束」','今度はこっちから誘うと伝える'];focus='face'}
  else if(c.id==='go'&&/橋|仕事|職人|革|現場/.test(action)){
    lead='剛志は革エプロンに浮いた金色の印を、親指でなぞった。';reply=c.detail;options=['「あの印、仕事場の？」','隣のベンチに誘う'];cg='steel';focus='mark';emotion='smile';
@@ -213,5 +278,5 @@ export function demoTurn(s,action){
  const voice=asLead?'主人公':'';
  const expression=asLead&&/？/.test(utterance)?'serious':asLead?'smile':'neutral';
  const shot=cg||((focus!=='full')?Object.keys(c.art)[0]:'');
- return {pages:[page(c,asLead?utterance:lead,voice,emotion,{site,cg:shot,focus,leadEmotion:expression,...(shot==='riverside'?{rate:1,fx:[{name:'fade_to_black',ms:420,power:1},{name:'fade_from_black',ms:520,power:1}]}:{})}),page(c,reply,c.name,emotion,{site,cg:shot==='riverside'?'':shot,focus:shot==='riverside'?'full':focus==='mark'?'face':focus})],actions:options}
+ return {pages:[page(c,asLead?utterance:lead,voice,emotion,{site,cg:shot,focus,leadEmotion:expression,...(shot==='riverside'?{rate:1,fx:[{name:'fade_to_black',ms:420,power:1},{name:'fade_from_black',ms:520,power:1}]}:{})}),page(c,reply,c.name,emotion,{site,cg:shot==='riverside'?'':shot,focus:shot==='riverside'?'full':['mark','book','hand'].includes(focus)?'face':focus})],actions:options}
 }

@@ -178,6 +178,8 @@ test('過去の行動直前に戻す。別日からの再生成でも後続履�
 });
 test('従来のセーブでも対面中のログと履歴がそろう行動は再生成可能',()=>{
  const s=opener();s.phase='play';s.scene.cursor=1;
+ // Reproduce an actual two-page legacy encounter, without the new reverse shot.
+ s.scene.pages=s.scene.pages.filter(p=>p.speaker!=='主人公');
  for(const p of s.scene.pages)s.log.push({day:1,kind:p.speaker||'地の文',text:p.text});
  const i=s.log.length;bookTurn(s,'挨拶',interpret(raw('こんばんは。'),byId.go));delete s.log[i].replay;delete s.replayPool;
  upgradeLog(s);const fork=rewind(s,i);

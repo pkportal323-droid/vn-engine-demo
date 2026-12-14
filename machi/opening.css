@@ -4,7 +4,7 @@
 .openingArt{pointer-events:none}
 .openingStill{
  position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center;opacity:0;
- transition:opacity .54s ease,transform 1.4s cubic-bezier(.19,.62,.24,1),filter .78s;
+ transition:opacity .54s ease,transform 1.4s cubic-bezier(.19,.62,.24,1);
  transform-origin:50% 31%;
 }
 .openingStill.onAir{opacity:1}
@@ -12,7 +12,10 @@
 .openingArt[data-shot=table] .openingStill{transform-origin:50% 100%}
 .openingArt[data-shot=glance] .openingStill{transform:scale(1.28)}
 .openingArt[data-shot=screen] .openingStill{transform:scale(1.22);transform-origin:57% 34%}
-.openingArt[data-shot=bio] .openingStill{transform:scale(1.26);transform-origin:57% 34%;filter:brightness(.86)}
+.openingArt[data-shot=bio] .openingStill{transform:scale(1.26);transform-origin:57% 34%}
+/* A separate veil avoids an interrupted filter transition on a decoded WebP
+   when hiding the text just before cutting to morning on WebKit. */
+.openingArt[data-shot=bio]:after{content:"";position:absolute;inset:0;background:#03081722}
 .openingArt[data-shot=buzz] .openingStill{transform:scale(1.14);transform-origin:48% 65%}
 .openingArt[data-shot=coffee] .openingStill{transform:scale(1.04);transform-origin:50% 12%}
 .openingArt[data-shot=buzz]:after{
@@ -82,9 +85,9 @@
 .leadBust.at-left{left:-5px}
 .leadBust.at-right{right:-5px}
 .leadBust.at-center{left:50%;transform:translateX(-50%)}
-.leadBust.face-smile,.leadBust.face-flustered{--faceX:50%}
-.leadBust.face-serious,.leadBust.face-angry{--faceX:100%}
-.leadBust.face-embarrassed,.leadBust.face-flustered,.leadBust.face-angry{--faceY:100%}
+:is(.leadBust,.leadReaction):is(.face-smile,.face-flustered){--faceX:50%}
+:is(.leadBust,.leadReaction):is(.face-serious,.face-angry){--faceX:100%}
+:is(.leadBust,.leadReaction):is(.face-embarrassed,.face-flustered,.face-angry){--faceY:100%}
 .storyWindow.withBust .speakerTag{z-index:1}
 .encounterView:not(.spelling) .storyWindow.hasPick .leadBust{
  width:51px;bottom:auto;left:9px;right:auto;top:-35px;transform:none;
@@ -140,4 +143,122 @@
 }
 @media(prefers-reduced-motion:reduce){
  .openingStill,.connecting *,.greeting .dawn,.openingArt:after,.introBio,.encounterView .pickDock{transition:none!important;animation:none!important}
+}
+
+/* The same two people, seen over a shoulder, in reverse, then eye to eye.
+   These cuts use the existing stage and keep the text baseline unmoved. */
+.encounterView{container-type:size}
+/* Six lines of Japanese, including punctuation, must fit at this font size. */
+@media(min-height:551px){
+ .encounterView{--textH:clamp(max(206px,calc(10.2 * var(--storySize) + 48px)),27cqh,229px)}
+}
+@media(max-height:550px){
+ .encounterView{--textH:clamp(120px,37cqh,192px)}
+}
+.overShoulder,.leadReaction{display:none;pointer-events:none;position:absolute;aspect-ratio:1}
+.sceneArt[data-shot=shoulder]>.overShoulder{
+ display:block;bottom:0;width:min(164cqw,84cqh);right:calc(68% - min(41cqw,21cqh));
+ background:url(./media/shoulder.webp) center / contain no-repeat;
+ filter:brightness(.8) saturate(.91) blur(1.45px);transform-origin:25% 100%;
+ animation:arriving 1.65s cubic-bezier(.15,.6,.14,1) both;
+}
+.sceneArt[data-shot=shoulder].go>.actor{width:188%;top:9%;left:61%}
+.sceneArt[data-shot=shoulder]:not(.go)>.actor{transform-origin:left 24%;transform:translateX(-50%) scale(1.16)}
+.sceneArt[data-shot=shoulder]:is(.dai,.haru)>.overShoulder{
+ left:calc(68% - min(41cqw,21cqh));right:auto;scale:-1 1;transform-origin:50% 100%;
+}
+.sceneArt[data-shot=shoulder]:is(.dai,.haru)>.actor{transform-origin:100% 0;transform:translateX(-50%) scale(1.11)}
+.sceneArt[data-shot=shoulder].haru>.overShoulder{filter:brightness(1.01) blur(1.3px)}
+.sceneArt[data-shot=shoulder]:is(.go,.dai)>.overShoulder{filter:brightness(.73) saturate(.88) blur(1.4px)}
+@keyframes arriving{from{transform:translateX(-9%) scale(1.04)}to{transform:none}}
+.sceneArt[data-shot=reverse]>.background,
+.sceneArt[data-shot=reverse]:not(.go)>.actor{filter:brightness(.78) blur(14px)}
+.sceneArt[data-shot=reverse]:not(.go)>.actor{transform-origin:1% 11%;transform:translateX(-50%) scale(2.5);filter:brightness(.84) blur(5px);transition:none}
+.sceneArt[data-shot=reverse]:is(.haru,.dai)>.actor{transform-origin:99% 5%}
+.sceneArt[data-shot=reverse].go>.actor{opacity:0}
+.sceneArt[data-arrival=answer]>.actor{transition:none}
+.sceneArt[data-shot=reverse]:after{
+ content:"";position:absolute;inset:auto 0 0;height:calc(var(--textH) + var(--bottom) + 5px);pointer-events:none;
+ background:linear-gradient(transparent,#18152c 7%,#161831)
+}
+.sceneArt[data-shot=reverse]>.leadReaction{
+ display:block;bottom:calc(var(--textH) + var(--bottom) - 34px);left:50%;
+ width:min(124cqw,calc(100cqh - var(--top) - var(--textH) - var(--bottom) + 1px));
+ -webkit-mask-image:linear-gradient(90deg,transparent 3.1%,black 9%,black 91%,transparent 96.9%);
+ mask-image:linear-gradient(90deg,transparent 3.1%,black 9%,black 91%,transparent 96.9%);
+ transform:translateX(-50%);transform-origin:center bottom;
+ background-image:url(./media/lead.webp);background-size:300% 200%;background-repeat:no-repeat;
+ background-position:var(--faceX,0%) var(--faceY,0%);
+ animation:returnLook 1.25s cubic-bezier(.16,.7,.28,1) both;
+}
+@keyframes returnLook{from{transform:translateX(-50%) scale(1.055)}to{transform:translateX(-50%) scale(1)}}
+.noUI .sceneArt[data-shot=reverse]:after{display:none}
+.noUI .sceneArt[data-shot=reverse]>.leadReaction{width:min(158cqw,100cqh);bottom:-4cqh}
+@media(max-height:610px){
+ .sceneArt[data-shot=shoulder].go>.actor{width:172%}
+}
+@media(orientation:landscape) and (max-height:550px){
+ .sceneArt[data-shot=shoulder]>.overShoulder{right:66%;width:84cqh}
+ .sceneArt[data-shot=reverse]>.leadReaction{width:80cqh;bottom:0}
+}
+
+/* The card is a prop in the scene, not a second input field. */
+.introBio.written{animation:none}
+.introBio p{min-height:3.36em}
+.introBio [data-trial]:empty:after{content:"ひとことは未設定です";color:#798399;font-weight:500}
+.introBio [data-trial]:not(:empty):after,.introBio .inking>span:first-child:after{
+ content:"";display:inline-block;width:2px;height:1em;margin-right:-2px;
+ vertical-align:-.13em;background:#bb1644
+}
+
+.openingView.noUI .openingUI>*:not(.touchNext){visibility:hidden;pointer-events:none}
+.openingView.noUI:after,.openingView.noUI .openingArt:after{display:none}
+.openingView .touchNext,.openingView .dialog,.encounterView .touchNext,.storyWindow{-webkit-touch-callout:none}
+
+/* Room for the other person's face above three choices, even when the
+   browser's bars take a large slice of the screen. No change to the text area. */
+@container (max-height:620px) and (min-height:470px){
+ .encounterView:has(.storyWindow.hasPick) .sceneArt.go:is(.focus-full,.focus-face)>.actor{
+  width:min(182cqw,96cqh);top:3.8%;
+ }
+ .encounterView:has(.storyWindow.hasPick) .sceneArt:not(.go):is(.focus-full,.focus-face)>.actor{object-position:50% 27%}
+ .encounterView:has(.storyWindow.hasPick) .sceneArt:not(.go).focus-face>.actor{transform-origin:50% 12%;transform:translateX(-50%) scale(1.12)}
+}
+
+/* Split the compact HUD around the face. The two live targets keep their
+   hit areas, including while a line is appearing or a stream is active. */
+@container (max-height:680px){
+ .encounterView .top:not(:has(.devBadge)) .hudRight{display:contents}
+ .encounterView .top:not(:has(.devBadge)) [data-a=hide]{order:-1}
+ .encounterView .top:not(:has(.devBadge)) [data-a=log]{margin-left:auto}
+ .encounterView .top:not(:has(.devBadge)) .tinyModel{max-width:28cqw;gap:3px}
+ .encounterView .top:not(:has(.devBadge)) .tinyModel svg:first-child{display:none}
+ .endDay .today{display:none}
+}
+
+.storyText[role=button]{touch-action:manipulation}
+.storyText[role=button]:focus-visible{outline:2px solid #ffd89a;outline-offset:3px}
+
+/* iOS leaves the CSS layout viewport tall when the keyboard opens.
+   Size the editor from the actual story container (visualViewport). */
+@container (min-height:670px){
+ .pickDock.writing .compose textarea{height:6.2em}
+}
+@container (min-height:790px){
+ .pickDock.writing .compose textarea{height:7.75em}
+}
+@container (max-height:562px){
+ .encounterView:has(.writing) .storyWindow{display:none}
+ .encounterView .pickDock.writing{
+  bottom:var(--bottom);max-height:calc(100% - var(--top) - var(--bottom) - 57px)
+ }
+ .pickDock.writing .compose textarea{
+  height:clamp(3.1em,calc(100cqh - var(--top) - var(--bottom) - 146px),9.3em)
+ }
+}
+@container (max-height:275px){
+ .pickDock.writing .compose textarea{height:2.65em}
+ .pickDock.writing{padding-block:4px 0}
+ .pickDock.writing .compose{padding-block:4px}
+ .pickDock.writing .composeFoot button{min-height:34px}
 }

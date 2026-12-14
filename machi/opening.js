@@ -1,4 +1,4 @@
-import {commonIntro,morning} from './story.js?v=4';
+import {commonIntro,morning} from './story.js?v=5';
 export const legacyIntro=commonIntro;
 // A saved step from the original three-page opening keeps its original meaning.
 export const prologue=[
@@ -10,9 +10,18 @@ export const prologue=[
  {art:'walk',shot:'street',copy:'この街に越して三週間。駅からの近道は覚えた。餃子のうまい店も見つけた。'},
  {art:'walk',shot:'street',copy:'でも、「今からどう？」って誘える男は、まだひとりもいない。'},
  {art:'walk',shot:'screen',copy:'川を渡る電車を一本、見送るあいだに。\nしばらく使っていなかったアプリを、スマホに入れ直した。'},
- {art:'walk',shot:'screen',copy:'「恋人募集中」と打って、消す。\n「友だちから」も、ちょっと違う。会ってみなきゃ、わからない。'},
+ {art:'walk',shot:'screen',draft:true,copy:'「恋人募集中」と打って、消す。\n「友だちから」も、ちょっと違う。会ってみなきゃ、わからない。'},
  {art:'walk',shot:'bio',bio:'餃子のうまい店、見つけました。\nひとりじゃ、ちょっと多くて。',who:'主人公',copy:'「……ほんとは二皿いけるけど」\n\nひとりで笑って、保存を押した。'}
 ];
+// Link the cursor in the fictional phone to the visible narration. No extra
+// timers: changing speed, opening the log or revealing a page stays in sync.
+export function trialLine(visible){
+ const at=visible.lastIndexOf('「');
+ if(at<0)return '';
+ const [typed,tail='']=visible.slice(at+1).split('」');
+ const erase=tail.search(/消|違/u);
+ return erase<0?typed:typed.slice(0,Math.max(0,typed.length-2*(tail.length-erase)));
+}
 export function frame(s){
  if(s.phase==='intro'){
   const current=s.opening===4,source=current?prologue:legacyIntro;

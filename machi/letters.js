@@ -41,12 +41,31 @@ export function createWriter(onComplete){
   const s=current;
   if(s.last===s.pos&&!full)return;
   s.last=s.pos;
-  if(!done()){
-   s.shown.nodeValue=s.text.slice(0,s.pos);
-   s.hidden.nodeValue=s.text.slice(s.pos);
-  }else s.el.textContent=s.text;
+  // One tap completes every surface on this page (e.g. profile, then dialogue).
+  // The untouched tail still reserves the same line breaks and window height.
+  for(const part of s.parts){
+   const n=Math.max(0,Math.min(part.value.length,s.pos-part.offset));
+   if(n===part.last)continue;
+   part.last=n;
+   if(n===part.value.length){
+    part.node.textContent=part.value;part.node.classList.remove('inking')
+   }else{
+    part.shown.nodeValue=part.value.slice(0,n);
+    part.hidden.nodeValue=part.value.slice(n);
+    part.node.classList.toggle('inking',n>0)
+   }
+  }
+  s.sync?.(s.text.slice(0,s.pos));
   s.root.classList.toggle('spelling',!done());
-  const dock=s.root.querySelector('.pickDock');if(dock)dock.inert=!done();
+  const dock=s.root.querySelector('.pickDock');
+  if(dock){
+   dock.inert=!done();
+   // A focusable surface also receives real taps on mobile WebKit. At the
+   // decision point it becomes plain text, leaving focus to the choices.
+   if(done()){
+    const surface=s.el.closest('.storyText');surface?.removeAttribute('role');surface?.removeAttribute('tabindex')
+   }
+  }
  }
  function tick(t){
   id=0;if(paused||!current||done())return;
@@ -56,25 +75,30 @@ export function createWriter(onComplete){
   paint();if(done())onComplete();else id=requestAnimationFrame(tick)
  }
  function reset(){stop();current?.root.classList.remove('spelling');current=null}
- function bind(root,token,cps){
-  const el=root?.querySelector('[data-letters]');
+ function bind(root,token,cps,sync){
+  const nodes=Array.from(root?.querySelectorAll('[data-letters]')||[]),el=nodes[0];
   if(!el){reset();return}
-  const text=el.textContent,old=current;
+  const text=nodes.map(node=>node.textContent).join(''),old=current;
   if(old?.el===el&&old.token===token&&old.rate===cps)return;
   stop();
   const same=old&&old.token===token&&old.text===text;
   const plan=same&&old.rate===cps?old.plan:planText(text,cps);
   const pos=cps===0?text.length:same?old.pos:positionAt(plan,0);
   const elapsed=same&&old.rate===cps?Math.max(0,(paused?old.frozen:now())-old.start):plan.find(g=>g.end===pos)?.at||0;
-  const shown=document.createTextNode(''),hidden=document.createTextNode('');
-  if(pos<text.length){
-   // Invisible text reserves its final line breaks including Japanese punctuation.
-   const head=document.createElement('span'),rest=document.createElement('span');
-   head.append(shown);rest.append(hidden);rest.className='unread';
-   head.setAttribute('aria-hidden','true');rest.setAttribute('aria-hidden','true');
-   el.setAttribute('aria-label',text);el.replaceChildren(head,rest)
-  }
-  const t=now();current={el,root,shown,hidden,token,plan,text,pos,rate:cps,start:t-elapsed,frozen:t};
+  let offset=0;
+  const parts=nodes.map(node=>{
+   const value=node.textContent;
+   const part={node,value,offset};offset+=value.length;
+   if(pos<offset){
+    const head=document.createElement('span'),rest=document.createElement('span');
+    part.shown=document.createTextNode('');part.hidden=document.createTextNode('');
+    head.append(part.shown);rest.append(part.hidden);rest.className='unread';
+    head.setAttribute('aria-hidden','true');rest.setAttribute('aria-hidden','true');
+    node.setAttribute('aria-label',value);node.replaceChildren(head,rest)
+   }
+   return part
+  });
+  const t=now();current={el,root,parts,sync,token,plan,text,pos,rate:cps,start:t-elapsed,frozen:t};
   paint(true);if(!paused&&!done())id=requestAnimationFrame(tick)
  }
  function pause(value){

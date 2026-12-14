@@ -72,3 +72,83 @@ test('単位なしの演出秒数とミリ秒、ズーム倍率は旧作の記�
  assert.equal(fx('duration: 600').ms,600);assert.equal(fx('duration: 450ms').ms,450);
  assert.equal(fx('scale: 1.23').scale,1.23);assert.equal(fx('zoom=4').scale,1.35);
 });
+
+test('6人の導入は肩越し→主人公の反応→相手の一言。再会は2ページで会話へ',async()=>{
+ const {cast,bookTurn,demoTurn,rewind}=await import('../story.js');
+ const arrivals=new Set(),asides=new Set(),reunions=new Set(),mornings=new Set();
+ for(const c of cast){
+  const s=newStory();s.phase='hub';s.candidates=[c.id];begin(s,c.id);
+  assert.equal(s.scene.pages.length,3);
+  const [see,think,say]=s.scene.pages;
+  assert.equal(see.shot,'shoulder');assert.equal(see.speaker,'');arrivals.add(see.text);
+  assert.equal(think.shot,'reverse');assert.equal(think.speaker,'主人公');assert.equal(think.kind,'thought');
+  assert.ok(['neutral','smile','embarrassed','flustered','serious','angry'].includes(think.leadEmotion));asides.add(think.text);
+  assert.equal(say.speaker,c.name);assert.equal(say.text,c.hi);assert.equal(say.shot,undefined);assert.deepEqual(s.scene.actions,c.open);
+  assert.ok(!JSON.stringify(makePayload(s,'話す')).includes('shoulder'));
+  s.phase='play';s.scene.cursor=2;const a='「マコトって呼んで」';bookTurn(s,a,demoTurn(s,a));
+  const replay=rewind(s,s.log.length-1);assert.equal(replay.scene.cursor,2);assert.equal(replay.scene.pages[0].shot,'shoulder');
+  advanceDay(s);mornings.add(s.yesterday);s.phase='hub';begin(s,c.id);
+  assert.equal(s.scene.pages.length,2);assert.equal(s.scene.pages[0].shot,'shoulder');
+  assert.match(s.scene.pages[0].text,/マコト/);reunions.add(s.scene.pages[0].text.replace(c.name,''));
+  assert.equal(s.scene.pages[1].text,c.again);assert.equal(s.scene.reunion,true);
+ }
+ assert.deepEqual([arrivals.size,asides.size,reunions.size,mornings.size],[6,6,6,6])
+});
+test('プレイヤーの心の声を発言と区別してGeminiに渡し、演出用の識別子は送らない',()=>{
+ const s=newStory();s.phase='hub';begin(s,'go');s.phase='play';s.scene.cursor=2;
+ const p=makePayload(s,'声をかける');const bits=JSON.parse(p.contents[0].parts[0].text).直前の場面;
+ assert.equal(bits.length,3);
+ assert.ok(bits[1].includes('主人公の心の声：'));assert.ok(bits[2].startsWith('剛志：'));
+ assert.ok(!JSON.stringify(bits).includes('reverse'))
+});
+
+test('プロフィールは二度の書き直しから最後のひとことへ。書きかけは残さない',async()=>{
+ const {trialLine}=await import('../opening.js');
+ const draft=prologue.at(-2);assert.ok(draft.draft);assert.ok(!draft.bio);
+ assert.equal(trialLine('「恋人募'),'恋人募');
+ assert.equal(trialLine('「恋人募集中」と打って'),'恋人募集中');
+ assert.equal(trialLine('「恋人募集中」と打って、消す。'),'');
+ assert.equal(trialLine('「恋人募集中」と打って、消す。\n「友だちから」も'),'友だちから');
+ assert.equal(trialLine(draft.copy),'');assert.ok(prologue.at(-1).bio.includes('餃子'));
+});
+test('履歴は繰り返した自分の台詞を一度だけ表示し、考え事・小声・分割文と選択のインデックスを保つ',async()=>{
+ const {storyLog}=await import('../ui.js');
+ const log=[
+ {day:1,kind:'あなた',text:'「あれは？」',replay:{}},
+ {day:1,kind:'主人公',text:'あれは？'},
+ {day:1,kind:'剛志',text:'あの',more:true},
+ {day:1,kind:'剛志',text:'橋や。',continued:true},
+ {day:1,kind:'主人公',text:'あれは？',voice:'thought'},
+ {day:1,kind:'あなた',text:'手を振る',replay:{}},
+ {day:1,kind:'剛志',text:'手を振る',voice:'whisper'},
+ {day:2,kind:'地の文',text:'翌朝。'}
+ ];
+ const before=JSON.stringify(log),rows=storyLog(log);
+ assert.deepEqual(rows.map(x=>x.index),[0,2,4,5,6,7]);assert.equal(rows[1].text,'あの橋や。');
+ assert.equal(rows[2].voice,'thought');assert.equal(rows[4].voice,'whisper');assert.equal(JSON.stringify(log),before);
+ assert.equal(storyLog([log[0],log[4]]).length,2);assert.equal(storyLog([log[0],{...log[1],day:2}]).length,2);
+});
+test('普通の名前のやりとりで剛志の特殊な発光表情に切り替わらない',async()=>{
+ const {bookTurn,demoTurn}=await import('../story.js');const s=newStory();s.phase='hub';begin(s,'go');s.phase='play';s.scene.cursor=2;
+ for(let n=0;n<6;n++){const t=demoTurn(s,'なんて呼べばいい？');assert.ok(t.pages.every(x=>x.emotion!=='serious'));bookTurn(s,'なんて呼べばいい？',t)}
+});
+
+test('体験版の6人×最初の2択には、その人の言葉で選んだ行動への返事がある',async()=>{
+ const {cast,demoTurn,bookTurn}=await import('../story.js');
+ const replies=new Set();
+ for(const c of cast){
+  const s=newStory();s.phase='hub';s.candidates=[c.id];begin(s,c.id);s.phase='play';s.scene.cursor=2;
+  for(const action of c.open){
+   const out=demoTurn(s,action);assert.equal(out.pages.length,2);assert.equal(out.actions.length,2);
+   assert.equal(out.pages[1].speaker,c.name);replies.add(out.pages[1].text);
+   for(const page of out.pages){assert.ok(c.faces.includes(page.emotion));if(page.cg)assert.ok(c.art[page.cg].includes(page.focus))}
+  }
+  if(c.id==='dai'){
+   const t=demoTurn(s,c.open[0]);assert.match(t.pages[1].text,/餃子/);bookTurn(s,c.open[0],t);
+   const reply=demoTurn(s,t.actions[1]);assert.match(reply.pages.at(-1).text,/四皿/);
+   const legacy=newStory();delete legacy.opening;legacy.phase='hub';begin(legacy,c.id);legacy.phase='play';
+   assert.ok(!JSON.stringify(demoTurn(legacy,c.open[0])).includes('餃子'));
+  }
+ }
+ assert.equal(replies.size,12)
+});

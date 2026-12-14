@@ -1,10 +1,10 @@
-import {frame,prepareOpening,setOpeningArt} from './opening.js?v=4';
-import {createWriter,paceFrom} from './letters.js?v=4';
-import {defaultActions} from './scene.js?v=4';
-import {paint,leave,prepare,resumeMovie} from './stage.js?v=4';
-import {byId,tags,newStory,addLog,begin,advanceDay,bookTurn,demoTurn,makePayload,SceneReader,draftLike,rewind,syncTurn,upgradeLog,cast} from './story.js?v=4';
-import {defaults,labelFor,allowedModel,pacificDay,fetchModels,generate} from './gemini.js?v=4';
-import {esc,icon,btn,cta,line,title,narrative,hub,profile,promise,play} from './ui.js?v=4';
+import {frame,trialLine,prepareOpening,setOpeningArt} from './opening.js?v=5';
+import {createWriter,paceFrom} from './letters.js?v=5';
+import {defaultActions} from './scene.js?v=5';
+import {paint,leave,prepare,resumeMovie} from './stage.js?v=5';
+import {byId,tags,newStory,addLog,begin,advanceDay,bookTurn,demoTurn,makePayload,SceneReader,draftLike,rewind,syncTurn,upgradeLog,cast} from './story.js?v=5';
+import {defaults,labelFor,allowedModel,pacificDay,fetchModels,generate} from './gemini.js?v=5';
+import {esc,icon,btn,cta,line,storyLog,title,narrative,hub,profile,promise,play} from './ui.js?v=5';
 
 const $=sel=>document.querySelector(sel);
 const stage=$('#stage'),sheets=$('#sheets'),note=$('#toast');
@@ -30,7 +30,7 @@ function put(k,o){
 }
 // No import, trace, special persistence or editor in a normal launch.
 const development=new URLSearchParams(location.search).get('debug')==='1';
-const lab=development?(await import('./debug.js?v=4')).createDebug({
+const lab=development?(await import('./debug.js?v=5')).createDebug({
  show,toast,getSettings:()=>({first:pref,selected:picks.slice(),model:v.model}),sensitiveValue:guard
 }):null;
 const devLink=()=>lab?line('dev:open','開発モード','tune','本文確認・プロンプト・設定コピー'):'';
@@ -58,7 +58,7 @@ function getSave(k='auto'){
 }
 function save(){if(s)put('auto',snapshot())}
 function resetView(){
- writer.reset();
+ lastReadTap=null;draftCursor=null;writer.reset();
  auto=false;v.tab='match';v.detail=null;v.filter='all';v.localTags=s?.tags.slice()||[];
  v.hidden=false;v.pending=false;v.draft='';v.writing=false;tabScroll=0;lastAction='';
 }
@@ -71,12 +71,14 @@ function refresh(){
  if(auto&&['intro','morning'].includes(s?.phase))clock=setTimeout(next,2150+Math.min(frame(s).copy.length*25,1600));
 }
 function render({alreadyRead=false}={}){
+ rememberCursor();
  v.dev=!!lab;v.online=!!apiKey&&activeMode==='gemini';
  v.echo=flow&&!flow.accepted&&flow.source===s?lastAction:'';
  const opening=s?.phase==='intro'||s?.phase==='morning';
  const view=!s?title(!!getSave()):s.phase==='hub'?(v.detail?profile(s,v.detail):hub(s,v)):s.phase==='promise'?promise(s):s.phase==='play'?play(s,v):narrative(s,auto);
  if(s?.phase==='play'){
   paint(stage,s,v,view);
+  if(v.writing)restoreCursor();
   writer.bind(stage.firstElementChild,s.scene.pages[s.scene.cursor],alreadyRead?0:pace);
   refresh();return;
  }
@@ -84,10 +86,12 @@ function render({alreadyRead=false}={}){
  if(opening){
   if(!stage.querySelector('.openingView'))stage.innerHTML='<div class="novel full openingView"><div class="openingArt full"></div><div class="openingUI full"></div></div>';
   const panel=stage.firstElementChild;
+  panel.classList.toggle('noUI',!!v.hidden);
   const f=frame(s);
   setOpeningArt(panel.querySelector('.openingArt'),f);
   panel.querySelector('.openingUI').innerHTML=view;
-  writer.bind(panel,s.phase+'-'+s.day+'-'+s.step,pace);
+  const card=panel.querySelector('[data-trial]');
+  writer.bind(panel,s.phase+'-'+s.day+'-'+s.step,pace,card?visible=>card.textContent=trialLine(visible):null);
  }else{
   writer.reset();stage.innerHTML=view;
  }
@@ -135,7 +139,7 @@ function home(){
  dismiss();save();s=null;resetView();render();
 }
 function logPage(){
- if(s.phase==='play'){const p=s.scene.pages[s.scene.cursor];addLog(s,p.speaker||'地の文',p.text)}
+ if(s.phase==='play'){const p=s.scene.pages[s.scene.cursor];addLog(s,p.speaker||'地の文',p.text,{voice:p.kind,continued:p.continued,more:p.more})}
  else if(s.phase==='morning'||s.phase==='intro'){
   const f=frame(s);
   if(f.bio)addLog(s,'ひとこと',f.bio);
@@ -191,17 +195,22 @@ function selectSlot(n){
   if(item)ask('上書きしますか？','このスロットの前のデータは消えます。','上書きする',run,'save');else run();
  }
 }
+let returnToLog=0;
 function history(){
+ const returning=modal==='fork';
  let prev=-1;
- const text=s.log.map((row,i)=>{
+ const text=storyLog(s.log).map(row=>{
+  const i=row.index;
   const title=prev===row.day?'':'<h4>'+row.day+'日目</h4>';prev=row.day;
   const control=row.replay&&!flow?btn('editPast:'+i,icon('pen',15)+'編集してやり直す','editPast'):'';
   const actor=row.kind==='あなた'||row.kind==='主人公'?'me':cast.find(c=>c.name===row.kind)?.id||'narrator';
-  return title+`<div class="entry tone-${actor} ${row.replay?'marked':''}"><p><b>${esc(row.kind)}</b>${esc(row.text)}</p>${control}</div>`;
+  const label=row.voice==='thought'?'　心の声':row.voice==='whisper'?'　小声':'';
+  const body=row.voice==='thought'?'（'+row.text+'）':row.text;
+  return title+`<div class="entry tone-${actor} ${row.replay?'marked':''}"><p><b>${esc(row.kind+label)}</b>${esc(body)}</p>${control}</div>`;
  }).join('');
  const tools=flow?'':devLink()+line('save','セーブ・ロード','save')+line('settings','設定','gear')+line('title','タイトルへ','home');
  show('log','履歴',`<div class="history">${text}</div>`+tools,'log','tall');
- const area=$('.sheetBody');area.scrollTop=Math.max(0,$('.history').offsetHeight-area.offsetHeight+50);
+ const area=$('.sheetBody');area.scrollTop=returning?returnToLog:Math.max(0,$('.history').offsetHeight-area.offsetHeight+50);
 }
 
 const url=(href,label)=>`<a href="${href}" rel="noopener noreferrer" target="_blank">${esc(label)}${icon('out',15)}</a>`;
@@ -270,7 +279,7 @@ function settings(origin=''){
  const rates=[10,20,30,40,50,60,70,80,90,100,0];
  const speed=rates.map(x=>'<option value="'+x+'"'+(x===pace?' selected':'')+'>'+(x?(x===40?'標準　':'')+x+'字 / 秒':'一括表示')+'</option>').join('');
  show('settings','設定',devLink()+`<div class="paceRow"><label for="pace">文字送り</label><select id="pace">${speed}</select></div>
- <p class="sub paceHint">表示中にタップすると、そのページを一度に読めます。</p><hr>
+ <p class="sub paceHint">タップでそのページを一括表示。長押しで絵だけを表示し、もう一度タップすると戻ります。</p><hr>
  <h2>生成モデルの設定</h2><p class="sub">プレイ中に切り替えたいモデルを選びます。</p>
  <div class="connectBox">${line('setup',apiKey?'Gemini API　接続済み':'Gemini API　未接続','key',apiKey?'起動中だけ保持　・　変更 / 解除':'キーを登録して一覧を取得')}</div>
  <div class="keyLabel"><b>候補に表示</b><b id="count"></b></div>
@@ -317,10 +326,11 @@ function errorPanel(code){
 }
 let flow=null;
 function leaveInput(){
- v.draft='';v.writing=false;lastAction='';
+ draftCursor=null;v.draft='';v.writing=false;lastAction='';
 }
 function editPast(i,edited){
  if(flow)return;
+ if(modal==='log')returnToLog=$('.sheetBody').scrollTop;
  const row=s.log[i];if(!row)return;
  const note='この行動以降の展開を置き換えます。新しい本文が届くまでは元の進行を残します。手動セーブは変わりません。';
  const options=picks.map(id=>`<option value="${esc(id)}" ${id===v.model?'selected':''}>${esc(labelFor(id))}</option>`).join('');
@@ -393,8 +403,26 @@ async function act(action,source=s,fork=-1){
   if(modal)dismiss();errorPanel(faults[fault]?fault:'format')
  }
 }
+// Only the cursor and scroll offset live alongside the in-memory draft.
+// Restoring a menu, a model change, or a cancelled stream must not send
+// the writer to the end of a long Japanese sentence.
+let draftCursor=null;
+function rememberCursor(){
+ const area=$('#stage textarea');
+ if(!area||area.value!==v.draft||!v.draft)return;
+ draftCursor={a:area.selectionStart,b:area.selectionEnd,direction:area.selectionDirection,y:area.scrollTop};
+}
+function restoreCursor(focus=false){
+ const area=$('#stage textarea');if(!area)return;
+ if(area.value!==v.draft)area.value=v.draft;
+ if(focus)area.focus({preventScroll:true});
+ const {a,b,direction,y}=draftCursor||{a:v.draft.length,b:v.draft.length,y:area.scrollHeight};
+ area.setSelectionRange(a,b,direction||'none');area.scrollTop=y;
+}
 function write(text=v.draft){
- dismiss();v.writing=true;v.draft=text;render();const area=$('#stage textarea');area.focus({preventScroll:true});area.setSelectionRange(text.length,text.length)
+ dismiss();v.writing=true;
+ if(text!==v.draft)draftCursor=null;
+ v.draft=text;render();restoreCursor(true)
 }
 function dispatch(action){
  clearTimeout(toastTimer);note.classList.remove('show');
@@ -408,8 +436,13 @@ function dispatch(action){
   case 'continue':{const item=getSave();if(item)restore(item);break}
   case 'title':home();break;
   case 'next':next();break;
-  case 'hide':v.hidden=true;refresh();stage.querySelector('.encounterView')?.classList.add('noUI');break;
-  case 'restoreUI':v.hidden=false;refresh();stage.querySelector('.encounterView')?.classList.remove('noUI');resumeMovie();break;
+  case 'hide':case 'restoreUI':{
+   v.hidden=key==='hide';refresh();
+   stage.querySelector('.encounterView,.openingView')?.classList.toggle('noUI',v.hidden);
+   stage.querySelector('.openingUI .touchNext')?.setAttribute('aria-label',v.hidden?'文字を表示':'読み進める');
+   if(!v.hidden)resumeMovie();
+   break
+  }
   case 'stop':flow?.job.abort();break;
   case 'editPast':editPast(n);break;
   case 'regenerate':redo(n);break;
@@ -460,18 +493,45 @@ function dispatch(action){
   }
  }
 }
-let hold=0,startX=0,startY=0,consumeUntil=0;
+let hold=0,startX=0,startY=0,ignoreRelease=false;
 function clearHold(){clearTimeout(hold);hold=0}
 document.addEventListener('pointerdown',e=>{
  clearHold();
- if(s?.phase!=='play'||modal||v.hidden||v.writing||!e.target.closest('.storyWindow,.touchNext,.sceneUI,.encounterView')||e.target.closest('.pickDock,.top'))return;
+ // Suppress only the click synthesized by lifting the held finger. A real new
+ // press always restores the artwork, even if it comes immediately afterwards.
+ ignoreRelease=false;
+ if(e.button!==0||!e.isPrimary||modal||v.hidden||v.writing||!['intro','morning','play'].includes(s?.phase))return;
+ if(!e.target.closest('.openingView,.encounterView')||e.target.closest('.pickDock,.top'))return;
  startX=e.clientX;startY=e.clientY;
- hold=setTimeout(()=>{if(!modal&&s?.phase==='play'){consumeUntil=performance.now()+750;dispatch('hide')}},500)
+ const container=stage.firstElementChild;
+ hold=setTimeout(()=>{
+  if(!modal&&!document.hidden&&container.isConnected){
+   ignoreRelease=true;dispatch('hide')
+  }
+ },500)
 });
 document.addEventListener('pointermove',e=>{if(hold&&Math.hypot(e.clientX-startX,e.clientY-startY)>14)clearHold()});
 for(const name of ['pointerup','pointercancel'])document.addEventListener(name,clearHold);
+// The same area first reveals a line and then becomes a choice. A burst
+// of taps there is still reading; don't let it start an unintended request.
+// Moving to a different button or using a keyboard is an immediate choice.
+let lastReadTap;
+function readingBurst(e){
+ const before=lastReadTap;lastReadTap=null;
+ if(modal||s?.phase!=='play'||!e.detail)return false;
+ const here={at:e.timeStamp,x:e.clientX,y:e.clientY,scene:s.scene};
+ if(e.target.closest('.touchNext,.storyText')){
+  if(activeMode==='gemini'||!writer.done())lastReadTap=here;
+  return false
+ }
+ if(!before||before.scene!==s.scene||!e.target.closest('.choices button'))return false;
+ if(here.at-before.at>=270||Math.hypot(here.x-before.x,here.y-before.y)>26)return false;
+ lastReadTap=here;
+ return true;
+}
 document.addEventListener('click',e=>{
- if(performance.now()<consumeUntil){consumeUntil=0;return}
+ if(ignoreRelease&&e.detail!==0){ignoreRelease=false;return}
+ if(readingBurst(e))return;
  if(!modal&&e.target.closest('.storyWindow')&&writer.reveal())return;
  if(!modal&&e.target.closest('[data-advance]')){dispatch('next');return}
  if(!modal&&s?.phase==='play')resumeMovie();
@@ -502,7 +562,7 @@ function viewport(){
 }
 window.visualViewport?.addEventListener('resize',viewport);window.visualViewport?.addEventListener('scroll',viewport);
 window.addEventListener('resize',viewport);window.addEventListener('pageshow',viewport);
-document.addEventListener('visibilitychange',()=>{if(document.hidden){clearTimeout(clock);writer.pause(true);if($('#secret'))$('#secret').type='password'}else refresh()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){clearHold();clearTimeout(clock);writer.pause(true);if($('#secret'))$('#secret').type='password'}else refresh()});
 window.addEventListener('pagehide',()=>{if(flow){flow.job.abort();if(flow.accepted)save();flow=null;v.pending=false}if(lab){lab.reset();memory.clear();sheets.innerHTML=''}if($('#secret'))$('#secret').value='';apiKey='';if(busy){busy.abort();busy=null}});
 window.addEventListener('pageshow',e=>{if(e.persisted){if(lab){location.reload();return}dismiss();if(!apiKey&&activeMode==='gemini'){render();keyPanel('switch')}}});
 viewport();render();

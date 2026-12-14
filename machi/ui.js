@@ -1,7 +1,7 @@
-import {leadFaces} from './scene.js?v=4';
-import {frame} from './opening.js?v=4';
-import {cast,byId,tags} from './story.js?v=4';
-import {labelFor} from './gemini.js?v=4';
+import {leadFaces} from './scene.js?v=5';
+import {frame} from './opening.js?v=5';
+import {cast,byId,tags} from './story.js?v=5';
+import {labelFor} from './gemini.js?v=5';
 import {paths} from './icons.js';
 
 export const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -15,6 +15,23 @@ const go=(face='neutral')=>`<img src="../assets/chara/raizo_${byId.go.faces.incl
 const portrait=(id,cls='')=>`<span aria-hidden="true" class="portrait ${id} ${cls}">${id==='go'?image('bridge','background')+go():image(id,'actor')}</span>`;
 const sky=()=>image('morning','dawn');
 const pretty=(key)=>esc(labelFor(key));
+// Rejoin pages split for the tiny screen. Leave the recorded rows and their
+// original indices intact so "edit this action" always targets the right branch.
+export function storyLog(log){
+ const rows=[];
+ for(const [index,row] of log.entries()){
+  const prev=rows.at(-1);
+  if(prev&&prev.day===row.day){
+   if(prev.kind==='あなた'&&row.kind==='主人公'&&!row.more&&
+     (!row.voice||row.voice==='main')&&prev.text==='「'+row.text+'」')continue;
+   if(row.continued&&prev.more&&row.kind===prev.kind&&row.voice===prev.voice){
+    prev.text+=row.text;prev.more=row.more;continue;
+   }
+  }
+  rows.push({...row,index});
+ }
+ return rows;
+}
 export function title(active){
  return `<div class="title full">${sky()}
  <div class="signature"><div>MACHI　 /　 A STORY OF US</div><h1>きょう、<br>誰と会う？</h1><i></i></div>
@@ -27,7 +44,7 @@ export function narrative(s,auto){
  const chapter=intro?'序章':s.day+'日目・朝';
  const name=f.who?`<b class="openingName">${esc(f.who)}</b>`:'';
  const message=f.notify?`<div class="notice"><div>${brand}<small>たった今</small></div><div><strong>${cards.length?'今朝のマッチングは '+cards.length+' 件です。':'今朝の新しいマッチングは０件です。'}</strong><span class="bunch">${cards.map(id=>portrait(id)).join('')}</span></div></div>`:'';
- const bio=f.bio?`<div class="introBio"><div>${brand}<b>ひとこと</b></div><p>${esc(f.bio)}</p></div>`:'';
+ const bio=f.bio||f.draft?`<div class="introBio ${f.draft?'composing':'written'}"><div>${brand}<b>ひとこと</b></div>${f.draft?'<p data-trial aria-hidden="true"></p>':'<p data-letters>'+esc(f.bio)+'</p>'}</div>`:'';
  const end=f.last&&!intro?'アプリを開く':'';
  const page=`${name}<p data-letters>${esc(f.copy)}</p><div class="arrowDown"><small>${end}</small>${icon('down',17)}</div>`;
  return `<div class="top"><span class="glass chapter">${chapter}</span><div class="glass tools">${hud.map(([id,label,title])=>btn(id,icon(id,17)+'<small>'+label+'</small>',id==='auto'&&auto?'on':'','aria-label="'+title+'"'+(id==='auto'?' aria-pressed="'+auto+'"':''))).join('')}</div></div>
@@ -94,7 +111,7 @@ export function play(s,v){
  const suffix=kind==='action'?'行動':kind==='thought'?'心の声':kind==='whisper'?(p.to?esc(p.to)+'に小声で':'小声'):'';
  const quote=kind==='thought'?['（','）']:['「','」'];
  const letter=v.echo?esc(v.echo):(who&&!p.continued?quote[0]:'')+esc(p.text)+(who&&!p.more?quote[1]:'');
- const self=!p.fullscreen&&!p.black&&!p.leadHidden&&(who==='主人公'||p.leadVisible);
+ const self=p.shot!=='reverse'&&!p.fullscreen&&!p.black&&!p.leadHidden&&(who==='主人公'||p.leadVisible);
  const pose=['left','center','right'].includes(p.leadPosition)?p.leadPosition:'left';
  const face=leadFaces.includes(p.leadEmotion)?p.leadEmotion:'neutral';
  const cut=self?`<span class="leadBust at-${pose} face-${face}" role="img" aria-label="主人公"></span>`:'';
@@ -105,11 +122,11 @@ export function play(s,v){
  const write=`<div class="compose"><textarea maxlength="500" rows="2" enterkeyhint="enter" aria-label="自分の言葉で行動を入力" placeholder="台詞や行動を書く…">${esc(v.draft)}</textarea>${btn('send',icon('send',22),'submit','aria-label="送信"'+(v.draft.trim()?'':' disabled'))}</div><div class="composeFoot">${btn('choices',icon('back',16)+'選択肢に戻る')}<span id="length">${v.draft.length} / 500</span></div>`;
  const actionPanel=ready?`<div class="pickDock scroll ${v.writing?'writing':''}">${v.writing?write:picks}</div>`:'';
  const inline=v.pending?btn('stop',`<i></i><span>生成中</span>${icon('close',14)}`,'inlineWait','aria-label="生成を中止"'):'';
- const header=`<div class="top encounter">${v.dev?btn('dev:open','DEV','devBadge','aria-label="開発モード"'):''}${ready?model:inline}<div class="hudRight">${btn('hide',icon('eye',18),'glass round','aria-label="画面の文字を隠す"')}${btn('log',icon('log',18),'glass round','aria-label="履歴"')}${!v.pending?btn('finish','今日はここまで','glass endDay'):''}</div></div>`;
+ const header=`<div class="top encounter">${v.dev?btn('dev:open','DEV','devBadge','aria-label="開発モード"'):''}${ready?model:inline}<div class="hudRight">${btn('hide',icon('eye',18),'glass round','aria-label="画面の文字を隠す"')}${btn('log',icon('log',18),'glass round','aria-label="履歴"')}${!v.pending?btn('finish','<span><span class="today">今日は</span>ここまで</span>','glass endDay','aria-label="今日はここまで"'):''}</div></div>`;
  const tint=who==='主人公'?'me':who?c.id:'narrator';
  const roleClass=`kind-${kind} tone-${tint}`;
  const next=last?(v.pending?'<i class="typing" aria-label="次の行を受信中"></i>':''):icon('down',17);
- const story=`<div class="storyWindow ${roleClass} ${p.fullscreen?'fullText':''} ${self?'withBust':''} ${ready?'hasPick':''}">${cut}${mark}<div class="storyText scroll"${ready?'':' data-advance="1"'}><p${v.echo?'':' data-letters'}>${letter}</p></div><div class="lineEnd">${next}</div></div>`;
+ const story=`<div class="storyWindow ${roleClass} ${p.fullscreen?'fullText':''} ${self?'withBust':''} ${ready?'hasPick':''}">${cut}${mark}<div class="storyText scroll" role="button" tabindex="0"${ready?'':' data-advance="1"'}><p${v.echo?'':' data-letters'}>${letter}</p></div><div class="lineEnd">${next}</div></div>`;
  return header+btn('next','',ready?'touchNext finalTouch':'touchNext','aria-label="読み進める"')+story+actionPanel+
    btn('restoreUI','','restoreUI','aria-label="文字を表示"')
 }

@@ -1,5 +1,5 @@
-import {byId} from './story.js?v=4';
-import {effects,movies} from './scene.js?v=4';
+import {byId} from './story.js?v=5';
+import {effects,movies,leadFaces} from './scene.js?v=5';
 const assets=new Map();
 let active=null,previous=null,animations=[],curtainTimer=0;
 const reduced=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -14,6 +14,7 @@ function preload(url){
 const faceUrl=key=>'../assets/chara/raizo_'+(byId.go.faces.includes(key)?key:'neutral')+'.png';
 export function prepare(id){
  preload('./media/lead.webp');
+ preload('./media/shoulder.webp');
  if(id==='go'){
   for(const key of byId.go.faces)preload(faceUrl(key));
   for(const bg of ['bench','bridge'])preload('./media/'+bg+'.webp');
@@ -101,7 +102,7 @@ export function paint(stage,s,v,html){
  const id=s.scene.id,p=s.scene.pages[s.scene.cursor],c=byId[id];
  if(!active?.isConnected||active.dataset.id!==id){
   leave();prepare(id);
-  stage.innerHTML='<div class="novel full encounterView"><div class="sceneArt full"><img class="background" alt=""><img class="actor" alt=""></div><div class="direction full"></div><div class="curtain full"></div><div class="sceneUI full"></div></div>';
+  stage.innerHTML='<div class="novel full encounterView"><div class="sceneArt full"><img class="background" alt=""><img class="actor" alt=""><i class="overShoulder" aria-hidden="true"></i><i class="leadReaction" aria-hidden="true"></i></div><div class="direction full"></div><div class="curtain full"></div><div class="sceneUI full"></div></div>';
   active=stage.firstElementChild;active.dataset.id=id;
  }
  active.classList.toggle('noUI',!!v.hidden);
@@ -111,7 +112,12 @@ export function paint(stage,s,v,html){
   const movie=Object.hasOwn(movies,p.cg)&&Object.hasOwn(c.art,p.cg)?p.cg:'';
   const focus=p.cg&&c.art[p.cg]?.includes(p.focus)?p.focus:'full';
   const pos=['left','right'].includes(p.position)?p.position:'center';
+  const cut=['shoulder','reverse'].includes(p.shot)?p.shot:'straight';
+  const expression=leadFaces.includes(p.leadEmotion)?p.leadEmotion:'neutral';
   const switchImage=()=>{
+  art.dataset.arrival=art.dataset.shot==='reverse'?'answer':'';
+  art.dataset.shot=cut;
+  art.querySelector('.leadReaction').className='leadReaction face-'+expression;
   art.className='sceneArt full '+id+' focus-'+focus+' pos-'+pos+(movie||p.hidden?' noActor':'');
   if(id==='go'){
    swap(bg,'./media/'+(p.site===c.sites[1]||movie?'bench':'bridge')+'.webp');swap(actor,faceUrl(p.emotion));
