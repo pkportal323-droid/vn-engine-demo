@@ -1,10 +1,10 @@
-import {frame,trialLine,erasedDrafts,prepareOpening,setOpeningArt} from './opening.js?v=72';
-import {createWriter,paceFrom} from './letters.js?v=91';
+import {frame,trialLine,erasedDrafts,prepareOpening,setOpeningArt} from './opening.js?v=121';
+import {createWriter,paceFrom} from './letters.js?v=127';
 import {defaultActions,savedVisual} from './scene.js?v=48';
-import {paint,leave,prepare,showPassage,resumeMovie,pauseMovies,stageBusy} from './stage.js?v=100';
+import {paint,leave,prepare,showPassage,resumeMovie,pauseMovies,stageBusy,syncShotVisibility} from './stage.js?v=122';
 import {byId,tags,newStory,addLog,begin,enterEncounter,advanceDay,bookTurn,demoTurn,makePayload,SceneReader,draftLike,rewind,syncTurn,upgradeLog,cast} from './story.js?v=48';
 import {defaults,labelFor,allowedModel,pacificDay,fetchModels,generate} from './gemini.js?v=23';
-import {esc,icon,btn,cta,line,storyLog,title,narrative,hub,profile,promise,play,refreshTags,recoverGoCard} from './ui.js?v=80';
+import {esc,icon,btn,cta,line,storyLog,title,narrative,hub,profile,promise,play,refreshTags,recoverGoCard} from './ui.js?v=121';
 
 const $=sel=>document.querySelector(sel);
 const stage=$('#stage'),sheets=$('#sheets'),note=$('#toast');
@@ -1018,7 +1018,12 @@ function viewport(){
 }
 window.visualViewport?.addEventListener('resize',viewport);window.visualViewport?.addEventListener('scroll',viewport);
 window.addEventListener('resize',viewport);window.addEventListener('pageshow',viewport);
+// A late local image can start its dissolve after the tab was hidden.
+for(const event of ['transitionrun','animationstart']){
+ stage.addEventListener(event,()=>{if(document.hidden)syncShotVisibility(stage)},true)
+}
 document.addEventListener('visibilitychange',()=>{
+ syncShotVisibility(stage);
  if(document.hidden){
   clearHold();clearTimeout(clock);writer.pause(true);pauseMovies();
   if($('#secret'))$('#secret').type='password'

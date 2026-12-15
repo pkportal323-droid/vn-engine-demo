@@ -117,11 +117,15 @@ export function createWriter(onComplete){
   id=0;if(paused||!current||done())return;
   const s=current;
   if(!s.el.isConnected){reset();return}
+  // The callback that writes a final glyph may stall before the browser
+  // can paint it. Start a two-surface pause on the next available frame,
+  // not in the callback that only scheduled the first surface to paint.
+  if(s.landed!=null){s.start=now()-s.landed;s.landed=null}
   let pos=positionAt(s.plan,t-s.start);
   // A dropped frame can span the end of the phone and the start of the
   // reply. Count the pause from the actual paint of that last character.
   const stopAt=s.rests.find(g=>g.end>s.pos&&g.end<=pos);
-  if(stopAt){pos=stopAt.end;s.start=now()-stopAt.at}
+  if(stopAt){pos=stopAt.end;s.landed=stopAt.at}
   if(s.steady&&pos>s.pos){
    // The on-screen phone is an action to watch, not just prose to catch up.
    // Defer later keystrokes after a dropped frame instead of jumping over them.
@@ -157,7 +161,8 @@ export function createWriter(onComplete){
   });
   const rests=nodes.length>1?plan.filter(g=>g.rest):[];
   const prose=gesture?new Map(plan.filter(g=>g.prose!==undefined).map(g=>[g.end,g.prose])):null;
-  const t=now();current={el,root,parts,sync,steady:!!gesture,token,plan,rests,prose,text,pos,rate:cps,start:t-elapsed,frozen:t};
+  const landed=same&&old.rate===cps?old.landed:null;
+  const t=now();current={el,root,parts,sync,steady:!!gesture,token,plan,rests,landed,prose,text,pos,rate:cps,start:t-elapsed,frozen:t};
   paint(true);if(!paused&&!done())id=requestAnimationFrame(tick)
  }
  function pause(value){

@@ -7,6 +7,44 @@ const leadArt='./media/lead-stage.webp';
 const arrivalBudget=1050;
 const restoredActorBudget=1370;
 const reduced=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+// A tab switch must not spend the shot while the reader is away. Hold only
+// finite picture cues we actually paused; never start a manually paused
+// animation, another page's media, a spinner or an idle breathing loop.
+const offstage=new Set();
+const shotTargets='.openingStill,.openingArt,.openingUI .notice,.departingProfile,.arrivalWords,.travelTime,.travelTime canvas,.sceneArt,.direction,.curtain,.cgMedia,.cgMedia img,.cgMedia video,.portraitSlot';
+function park(a){
+ if(!document.hidden||a.playState!=='running'||!Number.isFinite(a.effect?.getComputedTiming().endTime))return;
+ const t=a.currentTime;
+ a.pause();
+ if(t!=null)a.currentTime=t;
+ offstage.add(a)
+}
+export function syncShotVisibility(stage){
+ if(document.hidden){
+  for(const a of stage.getAnimations({subtree:true})){
+   if(a.effect?.target?.matches?.(shotTargets)||a.animationName==='travelGlass'||a.animationName==='chime')park(a)
+  }
+ }else if(offstage.size){
+  // On unlock, even the first RAF can carry a pre-suspension timestamp.
+  // First paint the held frame, then re-anchor to the fresh timeline.
+  requestAnimationFrame(()=>requestAnimationFrame(resumeShots))
+ }
+}
+function resumeShots(){
+  if(document.hidden)return;
+  for(const a of offstage){
+   if(a.playState!=='paused')continue;
+   if(!a.effect?.target?.isConnected){a.cancel();continue}
+   // WebKit can reattach a composited transform to its *old* start time
+   // after play(). Pin the held frame to this document's current timeline.
+   const held=a.currentTime,clock=a.timeline?.currentTime;
+   a.play();
+   if(Number.isFinite(held)&&Number.isFinite(clock)&&a.playbackRate)
+    a.startTime=clock-held/a.playbackRate
+  }
+  offstage.clear()
+}
 function preload(url){
  if(!assets.has(url)){
   const img=new Image();
@@ -205,7 +243,7 @@ function paintCGCamera(frame){
 const cameraOf=frame=>({transform:frame.style.transform||'none',transformOrigin:frame.style.transformOrigin||'50% 50%'});
 function retargetCGCamera(frame){
  const motion=cgMotion.get(frame),{anchor}=paintCGCamera(frame);
- if(motion?.camera.playState!=='running')return;
+ if(!motion||motion.camera.playState!=='running'&&!offstage.has(motion.camera))return;
  // The same animation clock and lock continue through a rotation. Change
  // only its destination so the last animated frame meets the new crop.
  motion.camera.effect?.setKeyframes?.([motion.cameraFrom,cameraOf(frame)]);
@@ -232,7 +270,7 @@ function runFX(container,p,paintArt,old,leavingCG,backdropChanged){
  const animate=(target,from,to,ms,style={})=>{
   const frames=Array.isArray(from)?from:[from,to];
   const a=target.animate(frames,{duration:ms,easing:'ease-in-out',...style});
-  animations.push(a);return a
+  animations.push(a);park(a);return a
  };
  const wait=a=>a?.finished.then(()=>isCurrent(),()=>false);
  const jobs=[];let curtainJob=null;
@@ -524,8 +562,14 @@ export function paint(stage,s,v,html){
   }else if(reframed||incomingActor||warmLead)ready={settled:effectsDone,reframeOnly:true};
   // A same-speaker picture may gate the very first glyph, but a
   // non-cut authored cue keeps its established text and tap behavior.
-  else if(faceReadiness||handoff)ready={settled:faceReadiness||effectsDone,faceOnly:true};
+  else if(faceReadiness||handoff)ready={
+   settled:faceReadiness||effectsDone,faceOnly:true,
+   sameVoice:!!faceReadiness&&!echo&&!previousEcho&&p.speaker&&
+    previous?.speaker===p.speaker&&previous.kind===p.kind&&previous.to===p.to
+  };
   previous=p;previousEcho=echo
  }
- ui.innerHTML=html;return ready;
+ ui.innerHTML=html;
+ if(ready?.sameVoice)ui.querySelector('.storyWindow')?.classList.add('sameVoice');
+ return ready;
 }

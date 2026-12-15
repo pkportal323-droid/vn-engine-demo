@@ -88,8 +88,12 @@ export function setOpeningArt(slot,f,page){
   slot.appendChild(visible);visible.getBoundingClientRect();visible.classList.add('onAir');
   if(current){
    current.classList.remove('onAir');
-   // A retired slot must not remove a preview that another opening reused.
-   setTimeout(()=>{if(current.parentNode===slot&&!current.classList.contains('onAir'))current.remove()},480)
+   // A wall-clock timeout can remove the old picture halfway through a
+   // dissolve paused by a tab switch. Keep the outgoing layer until its
+   // own fade settles. A replay may already be using the preview again.
+   const remove=()=>{if(current.parentNode===slot&&!current.classList.contains('onAir'))current.remove()};
+   const fade=current.getAnimations().find(a=>a.transitionProperty==='opacity');
+   if(fade)fade.finished.then(remove,remove);else remove()
   }
   return Promise.allSettled(visible.getAnimations().filter(a=>a.transitionProperty==='opacity').map(a=>a.finished))
  };
