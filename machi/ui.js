@@ -1,4 +1,4 @@
-import {frame,profileLine,erasedDrafts} from './opening.js?v=52';
+import {frame,profileLine,erasedDrafts} from './opening.js?v=72';
 import {cast,byId,tags} from './story.js?v=48';
 import {labelFor} from './gemini.js?v=23';
 import {paths} from './icons.js';
@@ -50,7 +50,7 @@ export function title(saved,temporary=false){
  ${btn('settings',icon('gear',17)+'設定','glass titleSettings')}
  <footer>${controls}</footer></div>`
 }
-export function narrative(s,auto,still=false){
+export function narrative(s,auto,still=false,hidden=false){
  const intro=s.phase==='intro',cards=s.candidates,f=frame(s);
  const hud=[['log','LOG','履歴'],['save','SAVE','セーブ'],['auto','AUTO','自動送り'],['double','SKIP','アプリまでスキップ'],['menu','MENU','メニュー']];
  const chapter=intro?'序章':s.day+'日目・朝';
@@ -61,7 +61,7 @@ export function narrative(s,auto,still=false){
  const page=`${name}<p data-letters>${esc(f.copy)}</p><div class="arrowDown"><small>${end}</small>${icon('down',17)}</div>`;
  return `<div class="top"><span class="glass chapter">${chapter}</span><div class="glass tools">${hud.map(([id,label,title])=>btn(id,icon(id,17)+'<small>'+label+'</small>',id==='auto'&&auto?'on':'','aria-label="'+title+'"'+(id==='auto'?' aria-pressed="'+auto+'"':''))).join('')}</div></div>
  ${message}${bio}
- ${btn('next','', 'touchNext','aria-label="読み進める"')}
+ ${btn('next','', 'touchNext','tabindex="'+(hidden?'0':'-1')+'" aria-label="'+(hidden?'文字を表示':'読み進める')+'"')}
  ${btn('next',page,'dialog narrative '+(f.who==='主人公'?'leadVoice':f.who?'asideVoice':'prose'))}`;
 }
 const empty=(headline,text,glyph)=>`<div class="empty">${icon(glyph,38)}<strong>${headline}</strong><p>${text}</p></div>`;
@@ -148,6 +148,6 @@ export function play(s,v){
  const roleClass=`kind-${kind} tone-${tint}`;
  const next=last?(v.pending?'<i class="typing" aria-label="次の行を受信中"></i>':''):icon('down',17);
  const story=`<div class="storyWindow ${roleClass} ${p.fullscreen?'fullText':''} ${ready?'hasPick':''}">${mark}<div class="storyText scroll" role="button" tabindex="0"${ready?'':' data-advance="1"'}><p${v.echo?'':' data-letters'}>${letter}</p></div><div class="lineEnd">${next}</div></div>`;
- return header+(ready?'':btn('next','','touchNext','aria-label="読み進める"'))+story+actionPanel+
+ return header+(ready?'':btn('next','','touchNext','tabindex="-1" aria-label="読み進める"'))+story+actionPanel+
    btn('restoreUI','','restoreUI','aria-label="文字を表示"')
 }

@@ -51,7 +51,7 @@ export function frame(s){
  const notify=step===1&&s.candidates.length>0;
  return {art:step===2?'sunrise':'morning',shot:step===2?'coffee':notify?'buzz':'room',who:step===2?'主人公':'',copy:lines[step],last:step===2,notify};
 }
-const assets=new Map(),afterArt={neighbors:'diner',diner:'walk',morning:'sunrise'};
+const assets=new Map(),firstPreview='neighbors-preview',afterArt={neighbors:'diner',diner:'walk',morning:'sunrise'};
 function warmArt(id,priority='low'){
  if(assets.has(id))return;
  const art=new Image();art.decoding='async';art.fetchPriority=priority;
@@ -59,7 +59,7 @@ function warmArt(id,priority='low'){
  art.decode().catch(()=>{if(assets.get(id)===art)assets.delete(id)});
 }
 // The first cut is more urgent than five future stills on a mobile link.
-export function prepareOpening(){warmArt('neighbors','high')}
+export function prepareOpening(){warmArt(firstPreview,'high');warmArt('neighbors','high')}
 // Keep one painted image until its successor has decoded. Old requests may
 // finish out of order when holding skip or tapping ahead on a mobile network.
 const pending=new WeakMap(),deferred=new WeakMap();
@@ -71,19 +71,27 @@ export function setOpeningArt(slot,f,page){
   pending.delete(slot);slot.dataset.shot=shot;current.dataset.shot=shot;return
  }
  if(deferred.get(slot)===page||pending.get(slot)?.dataset.art===art)return;
- const img=new Image();img.className='openingStill';img.alt='';img.draggable=false;
+ let preview;
+ if(!current&&art==='neighbors'){warmArt(firstPreview,'high');preview=assets.get(firstPreview)}
+ const previewReady=()=>preview?.complete&&preview.naturalWidth>0;
+ const img=new Image();
  img.dataset.art=art;pending.set(slot,img);
- const show=(painted=art)=>{
+ const show=(painted=art,visible=img)=>{
   if(!slot.isConnected||pending.get(slot)!==img)return;
   pending.delete(slot);
   // Each still keeps its own camera. The outgoing close-up must never be
   // reframed as the incoming wide shot while the two are dissolving.
   // A temporary morning image is not the requested evening background.
   // Label it accurately so the next page can retry the same requested art.
-  img.dataset.art=painted;img.dataset.shot=slot.dataset.shot=painted===art?slot.dataset.requested:'room';
-  slot.appendChild(img);img.getBoundingClientRect();img.classList.add('onAir');
-  if(current){current.classList.remove('onAir');setTimeout(()=>current.remove(),480)}
-  return Promise.allSettled(img.getAnimations().filter(a=>a.transitionProperty==='opacity').map(a=>a.finished))
+  visible.className='openingStill';visible.alt='';visible.draggable=false;
+  visible.dataset.art=painted;visible.dataset.shot=slot.dataset.shot=painted===art||visible===preview?slot.dataset.requested:'room';
+  slot.appendChild(visible);visible.getBoundingClientRect();visible.classList.add('onAir');
+  if(current){
+   current.classList.remove('onAir');
+   // A retired slot must not remove a preview that another opening reused.
+   setTimeout(()=>{if(current.parentNode===slot&&!current.classList.contains('onAir'))current.remove()},480)
+  }
+  return Promise.allSettled(visible.getAnimations().filter(a=>a.transitionProperty==='opacity').map(a=>a.finished))
  };
  img.fetchPriority='high';img.src='./media/'+art+'.webp';
  const load=img.decode().then(()=>{
@@ -91,7 +99,7 @@ export function setOpeningArt(slot,f,page){
   if(next&&slot.isConnected&&pending.get(slot)===img)warmArt(next);
   return art
  },async()=>{
-  if(pending.get(slot)!==img||current||art==='morning')return '';
+  if(pending.get(slot)!==img||current||art==='morning'||previewReady())return '';
   img.src='./media/morning.webp';return img.decode().then(()=>'morning',()=>'')
  });
  // Once a page starts over the previous picture, a late decode cannot
@@ -101,6 +109,11 @@ export function setOpeningArt(slot,f,page){
   clearTimeout(deadline);if(pending.get(slot)!==img)return;
   if(painted!==art)deferred.set(slot,page);
   if(painted)return show(painted);
+  // On a slow link begin over the same illustrated moment, not an empty
+  // stage. The full image may warm the cache but cannot interrupt this line.
+  if(previewReady()){
+   warmArt(afterArt[art]);return show(firstPreview,preview)
+  }
   pending.delete(slot)
  })
 }

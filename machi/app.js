@@ -1,16 +1,18 @@
-import {frame,trialLine,erasedDrafts,prepareOpening,setOpeningArt} from './opening.js?v=52';
+import {frame,trialLine,erasedDrafts,prepareOpening,setOpeningArt} from './opening.js?v=72';
 import {createWriter,paceFrom} from './letters.js?v=10';
 import {defaultActions,savedVisual} from './scene.js?v=48';
-import {paint,leave,prepare,resumeMovie,pauseMovies,stageBusy} from './stage.js?v=62';
+import {paint,leave,prepare,resumeMovie,pauseMovies,stageBusy} from './stage.js?v=73';
 import {byId,tags,newStory,addLog,begin,enterEncounter,advanceDay,bookTurn,demoTurn,makePayload,SceneReader,draftLike,rewind,syncTurn,upgradeLog,cast} from './story.js?v=48';
 import {defaults,labelFor,allowedModel,pacificDay,fetchModels,generate} from './gemini.js?v=23';
-import {esc,icon,btn,cta,line,storyLog,title,narrative,hub,profile,promise,play,refreshTags,recoverGoCard} from './ui.js?v=65';
+import {esc,icon,btn,cta,line,storyLog,title,narrative,hub,profile,promise,play,refreshTags,recoverGoCard} from './ui.js?v=72';
 
 const $=sel=>document.querySelector(sel);
 const stage=$('#stage'),sheets=$('#sheets'),note=$('#toast');
 stage.addEventListener('error',({target})=>{
  if(target.matches?.('.title .dawn'))target.hidden=true
- else if(target.matches?.('.portrait.go .actor'))recoverGoCard(target)
+ else if(target.matches?.('.portrait .actor')){
+  if(target.closest('.portrait.go'))recoverGoCard(target);else target.hidden=true
+ }
 },true);
 
 const prefix='machi.v3.',memory=new Map();
@@ -111,12 +113,13 @@ function refresh(){
 let renderedReading=null;
 function render({alreadyRead=false}={}){
  rememberCursor();
+ const keepArtKey=v.hidden&&document.activeElement?.matches('.encounterView .restoreUI:focus-visible');
  v.dev=!!lab;v.online=!!apiKey&&activeMode==='gemini';v.needsKey=!apiKey&&activeMode==='gemini';
  v.echo=flow&&!flow.accepted&&flow.source===s?lastAction:'';
  const opening=s?.phase==='intro'||s?.phase==='morning';
  const arriving=s?.phase==='hub'&&!!stage.querySelector('.openingView');
  const departing=s?.phase==='promise'&&!reducedMotion.matches&&stage.firstElementChild?.matches('.app')?stage.firstElementChild:null;
- const view=!s?title(getSave()?.s,tabOnly('auto')):s.phase==='hub'?(v.detail?profile(s,v.detail):hub(s,v)):s.phase==='promise'?promise(s):s.phase==='play'?play(s,v):narrative(s,auto,!pace);
+ const view=!s?title(getSave()?.s,tabOnly('auto')):s.phase==='hub'?(v.detail?profile(s,v.detail):hub(s,v)):s.phase==='promise'?promise(s):s.phase==='play'?play(s,v):narrative(s,auto,!pace,v.hidden);
  if(s?.phase==='play'){
   const page=s.scene.pages[s.scene.cursor],echo=!!v.echo;
   const sameReading=renderedReading?.scene===s.scene&&renderedReading.page===page&&!renderedReading.echo&&!echo;
@@ -124,7 +127,7 @@ function render({alreadyRead=false}={}){
   renderedReading={scene:s.scene,page,echo,offset:oldOffset};
   const picture=paint(stage,s,v,view);
   if(picture){
-   const reduce=reducedMotion.matches,beat=picture.reframeOnly?(reduce?185:245):(reduce?385:660);
+   const reduce=reducedMotion.matches,beat=picture.faceOnly?0:picture.reframeOnly?(reduce?185:245):(reduce?385:660);
    followPicture(stage.firstElementChild,picture.settled,beat)
   }
   if(v.writing)restoreCursor();
@@ -132,6 +135,7 @@ function render({alreadyRead=false}={}){
   // Bind the real text first: WebKit may clamp the offset while the new
   // reading surface is only partly rendered.
   restoreReadingScroll(oldOffset);
+  if(keepArtKey)stage.querySelector('.sceneUI .restoreUI')?.focus({preventScroll:true});
   refresh();return;
  }
  renderedReading=null;leave();
@@ -282,7 +286,7 @@ function stepStory(){
  }else return;
  logPage();
 }
-function next(){if(changingScene())return;if(v.hidden){dispatch('restoreUI');return}if(writer.reveal())return;if(flow&&(!flow.accepted||s.scene.cursor===s.scene.pages.length-1)){flow.advance=flow.accepted;return}stepStory();changed()}
+function next(keyboard=false){if(changingScene())return;if(v.hidden){dispatch('restoreUI',keyboard);return}if(writer.reveal())return;if(flow&&(!flow.accepted||s.scene.cursor===s.scene.pages.length-1)){flow.advance=flow.accepted;return}stepStory();changed()}
 function arrive(){
  const panel=stage.querySelector('.darkArrival'),story=s;
  if(!panel||story?.phase!=='promise'||arrivalBusy())return;
@@ -298,9 +302,19 @@ function finish(){
  const copy=meet?byId[s.scene.id].name+'と別れて、翌朝に進みます。また会うときは「チャット」から連絡できます。':
   'アプリを閉じて翌朝へ進みます。'+(s.candidates.length?
   '候補は選び直します。同じ人が出ることもあります。':'前に会った人には「チャット」から連絡できます。');
- ask(h,copy,'翌朝へ進む',()=>{
-  advanceDay(s);resetView();logPage();changed()
- });
+ ask(h,copy,'翌朝へ進む',nextMorning);
+}
+function nextMorning(){
+ const old=stage.firstElementChild;
+ advanceDay(s);resetView();logPage();save();
+ if(reducedMotion.matches||!old?.animate){render();return}
+ const curtain=document.createElement('div');
+ curtain.className='dayCurtain full';curtain.setAttribute('aria-hidden','true');
+ old.inert=true;stage.append(curtain);sceneTurn={panel:old};
+ const show=()=>{if(curtain.isConnected){clearSceneTurn();render()}};
+ // The date is already saved. The outgoing place fades while only the
+ // existing next-morning picture and reading beat decide when prose starts.
+ curtain.animate([{opacity:0},{opacity:1}],{duration:260,easing:'ease-in',fill:'forwards'}).finished.then(show,show)
 }
 function openTab(id){
  if(v.tab===id)return;
@@ -679,8 +693,9 @@ function write(text=v.draft){
  if(text!==v.draft)draftCursor=null;
  v.draft=text;render();restoreCursor(true)
 }
-function focusAppAction(action){
+function focusAppAction(action,reveal=false){
  const target=stage.querySelector('button[data-a="'+CSS.escape(action)+'"]');
+ if(reveal)target?.scrollIntoView({block:'nearest',inline:'nearest'});
  target?.focus({preventScroll:true});return !!target
 }
 function dispatch(action,keyboard=false){
@@ -695,11 +710,24 @@ function dispatch(action,keyboard=false){
   case 'new':if(getSave())ask('はじめから遊びますか？','自動セーブが新しい物語に置き換わります。手動のセーブは残ります。','新しく始める',()=>keyPanel('start'),'save');else keyPanel('start');break;
   case 'continue':{const item=getSave();if(item)restore(item);break}
   case 'title':home();break;
-  case 'next':next();break;
+  case 'next':next(keyboard);break;
   case 'hide':case 'restoreUI':{
    v.hidden=key==='hide';refresh();
-   stage.querySelector('.encounterView,.openingView')?.classList.toggle('noUI',v.hidden);
-   stage.querySelector('.openingUI .touchNext')?.setAttribute('aria-label',v.hidden?'文字を表示':'読み進める');
+   const panel=stage.querySelector('.encounterView,.openingView');
+   panel?.classList.toggle('noUI',v.hidden);
+   const pad=panel?.querySelector('.openingUI .touchNext');
+   if(pad){
+    // The visible paragraph is already a button. The redundant touch pad
+    // enters the tab sequence only when it is the way to bring text back.
+    pad.tabIndex=v.hidden?0:-1;pad.setAttribute('aria-label',v.hidden?'文字を表示':'読み進める');
+    if(!v.hidden&&keyboard&&document.activeElement===pad)stage.querySelector('.openingUI .narrative')?.focus({preventScroll:true})
+   }
+   if(keyboard&&panel?.matches('.encounterView')){
+    // The hidden HUD is no longer focusable. Keep the same key useful
+    // to restore it, including on the last line when no next pad exists.
+    const selector=v.hidden?'.sceneUI > .restoreUI':'.hudRight [data-a=hide]';
+    panel.querySelector(selector)?.focus({preventScroll:true})
+   }
    if(!v.hidden)resumeMovie();
    break
   }
@@ -732,7 +760,7 @@ function dispatch(action,keyboard=false){
    const from='person:'+v.detail;
    v.detail=null;render();$('.hubBody').scrollTop=tabScroll;
    // A liked card can disappear while its profile is open. Return to the active filter instead.
-   if(keyboard&&!focusAppAction(from))focusAppAction(v.tab==='grid'?'filter:'+v.filter:'tab:'+v.tab);
+   if(keyboard&&!focusAppAction(from,true))focusAppAction(v.tab==='grid'?'filter:'+v.filter:'tab:'+v.tab,true);
    break
   }
   case 'like':{
@@ -840,6 +868,8 @@ document.addEventListener('input',e=>{
 document.addEventListener('change',e=>{if(e.target.id==='devRecent'){lab?.input(e);return}if(e.target.id==='first'){settingFirst=e.target.value;drawModels()}});
 document.addEventListener('keydown',e=>{
  if(e.isComposing||e.keyCode===229)return;
+ if(stage.querySelector('.dayCurtain')){if(['Enter',' ','Escape'].includes(e.key))e.preventDefault();return}
+ if(!modal&&e.repeat&&['Enter',' '].includes(e.key)&&e.target.closest('.sceneUI :is([data-a=hide],.restoreUI)')){e.preventDefault();return}
  if(modal&&e.key==='Tab'&&!e.ctrlKey&&!e.metaKey&&!e.altKey){
   const dialog=sheets.querySelector('[role="dialog"]');
   if(!dialog)return;
@@ -852,7 +882,7 @@ document.addEventListener('keydown',e=>{
   return;
  }
  if(!modal&&e.key==='Enter'&&(e.metaKey||e.ctrlKey)&&e.target.matches('#stage textarea')){e.preventDefault();if(v.draft.trim()&&!e.repeat)dispatch('send');return}
- if(e.key==='Escape'){if(modal)cancel();else if(v.hidden)dispatch('restoreUI');else if(flow)dispatch('stop');else if(v.writing)dispatch('choices');else if(v.detail)dispatch('back',true);else if(s)menu();return}
+ if(e.key==='Escape'){if(modal)cancel();else if(v.hidden)dispatch('restoreUI',true);else if(flow)dispatch('stop');else if(v.writing)dispatch('choices');else if(v.detail)dispatch('back',true);else if(s)menu();return}
  if(!modal&&!e.repeat&&['Enter',' '].includes(e.key)&&!e.target.closest('button, input, textarea, select, a')&&($('.touchNext')||e.target.closest('.storyText[role=button]'))){e.preventDefault();next()}
 });
 let lastVisibleHeight=0;

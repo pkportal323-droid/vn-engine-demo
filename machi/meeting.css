@@ -105,3 +105,6 @@
  @keyframes travelIn{from{opacity:0}to{opacity:1}}
  @keyframes travelDrift{from{transform:translateX(4%) scale(1.06)}to{transform:translateX(-2%) scale(1.01)}}
 }
+
+/* Fade the outgoing place before the already saved following morning. */
+.dayCurtain{z-index:7;background:#211a28;opacity:0}

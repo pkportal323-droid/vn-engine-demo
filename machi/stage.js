@@ -1,8 +1,8 @@
 import {byId} from './story.js?v=48';
 import {effects,movies,stills,leadFaces,portraitOf} from './scene.js?v=48';
-const assets=new Map(),swaps=new WeakMap(),deferredCG=new WeakMap();
+const assets=new Map(),swaps=new WeakMap(),deferredCG=new WeakMap(),cgMotion=new WeakMap(),faces=new WeakMap();
 let active=null,previous=null,previousEcho=false,animations=[],revision=0;
-let leadLoad=null;
+let leadLoad=null,cgResize=null;
 const leadArt='./media/lead-stage.webp';
 const reduced=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
 function preload(url){
@@ -65,6 +65,24 @@ function swap(img,url,fallback='',opaque=false){
  };
  attempt(false);return img
 }
+// Hold the last visible face while the exact replacement image decodes.
+// The deadline belongs to the line, not the network. A late face is
+// available for the next compatible line but never interrupts this one.
+function changeFace(slot,current,url,cycle){
+ let face=faces.get(slot);
+ if(face?.url!==url){
+  const img=new Image();img.className=current.className;img.alt='';
+  img.src=url;face={url,img,decoded:false,missed:false};
+  face.ready=img.decode().then(()=>face.decoded=true,()=>false);faces.set(slot,face);
+ }
+ swaps.delete(current);
+ return Promise.race([face.ready,nap(165).then(()=>false)]).then(ok=>{
+  if(!ok){face.missed=true;return}
+  if(revision===cycle&&current.isConnected&&faces.get(slot)===face){
+   current.replaceWith(face.img);faces.delete(slot)
+  }
+ })
+}
 function reel(slot,key,rate){
  const old=slot.querySelector('video');
  if(old&&old.dataset.cg!==key){old.pause();old.remove()}
@@ -115,6 +133,49 @@ const lenses={
  doorway:{face:[1.5,61,10]},book:{face:[1.47,56,9],book:[1.62,29,69]},
  roast:{face:[1.47,60,9]},riverside:{lamp:[1.45,100,12]}
 };
+// The hand-marked bounds are authored on the original art. They are not
+// scenario commands: on a wide screen they just keep that same focus in frame.
+const focusBounds={
+ wave:[609,1084,{face:[232,135,388,331],hand:[73,286,207,452]}],
+ runner:[379,676,{face:[121,41,252,182],hand:[0,103,107,217]}],
+ doorway:[379,676,{face:[126,48,238,191]}],
+ book:[379,676,{face:[124,43,264,187],book:[66,339,176,505]}],
+ roast:[379,676,{face:[122,45,247,194]}],
+ riverside:[380,676,{lamp:[297,55,365,123]}]
+};
+function paintCGCamera(frame){
+ const key=frame.dataset.focusAsset,focus=frame.dataset.focus;
+ let [zoom,x,y]=lenses[key]?.[focus]||[1,50,50];
+ const bounds=focusBounds[key],box=bounds?.[2][focus];
+ const w=box?frame.offsetWidth:0,h=box?frame.offsetHeight:0;
+ if(box&&h>0&&w>h){
+  const [iw,ih]=bounds,[left,top,right,bottom]=box,margin=6,fit=Math.max(w/iw,h/ih);
+  zoom=Math.max(1,Math.min(zoom,(w-2*margin)/((right-left)*fit),(h-2*margin)/((bottom-top)*fit)));
+  const magnification=zoom*fit;
+  // Moving the object-position and the transform origin together keeps the
+  // CG covering the whole frame; only the crop shifts to retain the subject.
+  const anchor=(size,source,lo,hi,original)=>{
+   const travel=magnification*source-size;if(travel<.01)return original;
+   const minimum=(magnification*hi-size+(hi<source?margin:0))/travel;
+   const maximum=(magnification*lo-(lo>0?margin:0))/travel;
+   return 100*Math.max(0,Math.min(1,Math.max(minimum,Math.min(maximum,original/100))))
+  };
+  x=anchor(w,iw,left,right,x);y=anchor(h,ih,top,bottom,y)
+ }
+ const anchor=x+'% '+y+'%',pictures=frame.querySelectorAll('.cgStill,.reel');
+ frame.style.transform=zoom===1?'none':'scale('+zoom+')';frame.style.transformOrigin=anchor;
+ for(const picture of pictures)picture.style.objectPosition=anchor;
+ return {anchor,pictures}
+}
+const cameraOf=frame=>({transform:frame.style.transform||'none',transformOrigin:frame.style.transformOrigin||'50% 50%'});
+function retargetCGCamera(frame){
+ const motion=cgMotion.get(frame),{anchor}=paintCGCamera(frame);
+ if(motion?.camera.playState!=='running')return;
+ // The same animation clock and lock continue through a rotation. Change
+ // only its destination so the last animated frame meets the new crop.
+ motion.camera.effect?.setKeyframes?.([motion.cameraFrom,cameraOf(frame)]);
+ for(const crop of motion.crops)crop.effect?.setKeyframes?.([{objectPosition:motion.cropFrom},{objectPosition:anchor}])
+}
 const paintedMovie=video=>!!video&&!video.hidden&&video.readyState>=2;
 const nap=ms=>new Promise(done=>setTimeout(done,ms));
 const stopping=()=>{revision++;for(const a of animations)a.cancel();animations=[]};
@@ -206,6 +267,7 @@ function runFX(container,p,paintArt,old,leavingCG,backdropChanged){
 }
 export function leave(){
  stopping();
+ cgResize?.disconnect();cgResize=null;
  pauseMovies();leadLoad?.img.remove();active=null;previous=null;previousEcho=false
 }
 function priorPortrait(s,c,otherwise){
@@ -222,6 +284,15 @@ export function paint(stage,s,v,html){
   leave();prepare(id);
   stage.innerHTML='<div class="novel full encounterView"><div class="sceneArt full"><img class="sceneBackground background" alt=""><div class="portraitSlot" aria-hidden="true" hidden><i class="standingLead" hidden></i><img class="standingOther" alt="" hidden></div><div class="cgViewport full" hidden><div class="cgMedia full" data-focus="full"><img class="cgStill background" alt=""></div></div></div><div class="direction full"></div><div class="curtain full" aria-hidden="true"></div><div class="sceneUI full"></div></div>';
   active=stage.firstElementChild;active.dataset.id=id;
+  if(typeof ResizeObserver==='function'){
+   const panel=active;
+   cgResize=new ResizeObserver(()=>{
+    if(panel!==active)return;
+    const frame=panel.querySelector('.cgViewport:not([hidden]) .cgMedia:not(.outgoing)');
+    if(frame&&(frame.dataset.focus!=='full'||cgMotion.has(frame)))retargetCGCamera(frame)
+   });
+   cgResize.observe(panel)
+  }
   // This is the exact element whose bytes were decoded, not another CSS
   // consumer that can re-request them after the participant starts speaking.
   active.querySelector('.standingLead').append(leadLoad.img);
@@ -237,7 +308,7 @@ export function paint(stage,s,v,html){
   const clip=Object.hasOwn(movies,cg)?cg:'';
   const poster=clip?movies[clip].poster:cg?dream?'booth':stills[cg]:'';
   const scope=lenses[cg];
-  const focus=scope&&Object.hasOwn(scope,p.focus)?p.focus:'full',lens=scope?.[focus]||[1,50,50];
+  const focus=scope&&Object.hasOwn(scope,p.focus)?p.focus:'full';
   const before=['establish','notice'].includes(p.shot);
   const role=before?'':echo?'lead':portraitOf(c,p,priorPortrait(s,c,art.dataset.person??'other'));
   const shown=p.black||p.fullscreen||cg||before||role==='lead'&&p.leadHidden&&!echo||role==='other'&&p.hidden?'':role;
@@ -266,10 +337,15 @@ export function paint(stage,s,v,html){
   const deferredLead=shown==='lead'&&wasLateLead&&!leadLoad.decoded;
   const enteringLead=shown==='lead'&&!deferredLead&&(!leadLoad.decoded||wasLateLead);
   const incomingActor=enteringOther||enteringLead,waitingActor=incomingActor||deferredOther||deferredLead;
+  const newFace=shown==='other'&&oldRole==='other'&&other.naturalWidth&&other.getAttribute('src')!==subject;
+  const candidate=faces.get(slot);
+  const awaitFace=newFace&&(candidate?.url!==subject||!candidate.missed||candidate.decoded);
+  if(!newFace)faces.delete(slot);
   if(!p.black&&!p.fullscreen)preload(backdrop);
-  if(shown==='other'&&!waitingActor)preload(subject);
+  if(shown==='other'&&!waitingActor&&!newFace)preload(subject);
   if(poster)preload('./media/'+poster+'.webp');
   if(id==='dai'&&s.scene.actions.includes('一緒に店まで歩く'))preload('./media/booth.webp');
+  let faceReadiness=null;
   const switchImage=(animate,opaque=false)=>{
    const expected=[];
    const decode=img=>img.decode().then(()=>true,()=>false);
@@ -318,14 +394,15 @@ export function paint(stage,s,v,html){
    }else if(deferredOther&&other.complete&&other.dataset.retried!==subject){
     // Retry a failed request once in the background; don't restart a stall.
     swap(other,subject,'',true).dataset.retried=subject
-   }else if(!other.hidden)place(other,subject,partner(c));
+   }else if(newFace&&!opaque){
+    if(awaitFace)actorReady=faceReadiness=changeFace(slot,other,subject,token)
+   }else if(!other.hidden){faces.delete(slot);place(other,subject,partner(c))}
    cgViewport.hidden=!cg;
    cgViewport.querySelectorAll('.outgoing').forEach(discardCG);
    let now=medium,cameraFrom,cropFrom,outgoing=null;
    if(animate&&cg&&oldCG===cg&&!waiting&&oldFocus!==focus){
-    const style=getComputedStyle(now);
-    cameraFrom={transform:style.transform,transformOrigin:style.transformOrigin};
-    cropFrom=getComputedStyle(now.querySelector('.cgStill')).objectPosition;
+    cameraFrom=cameraOf(now);
+    cropFrom=now.querySelector('.cgStill').style.objectPosition||'50% 50%';
    }
    if(animate&&cg&&oldCG&&oldCG!==cg){
     // Like the old reader: keep the old CG (and its playing video) opaque
@@ -337,14 +414,11 @@ export function paint(stage,s,v,html){
    // may turn a successfully decoded late asset into a visible cut.
    now.style.opacity=keepCG?'0':'1';
    if(keepCG)deferredCG.set(now,page);else deferredCG.delete(now);
-   now.dataset.focus=focus;now.style.transform=lens[0]===1?'none':'scale('+lens[0]+')';
-   const anchor=lens[1]+'% '+lens[2]+'%';
-   now.style.transformOrigin=anchor;
+   now.dataset.focus=focus;now.dataset.focusAsset=cg;
    let still=now.querySelector('.cgStill');
    if(poster)still=swap(still,'./media/'+poster+'.webp','',opaque||oldCG!==cg);
    reel(now,clip,p.rate);
-   const framed=now.querySelectorAll('.cgStill,.reel');
-   for(const picture of framed)picture.style.objectPosition=anchor;
+   const {anchor,pictures:framed}=paintCGCamera(now);
    if(cg&&(oldCG!==cg||recoverCG)){
     const token=revision,video=now.querySelector('video'),delay=opaque?450:650;
     now.style.opacity='0';
@@ -366,10 +440,12 @@ export function paint(stage,s,v,html){
    if(actorReady)return actorReady;
    if(!animate)return null;
    if(cameraFrom){
-    const style=getComputedStyle(now);
-    const camera=animate(now,cameraFrom,{transform:style.transform,transformOrigin:style.transformOrigin},900);
+    const camera=animate(now,cameraFrom,cameraOf(now),900);
     const crops=[...framed].map(picture=>animate(picture,{objectPosition:cropFrom},{objectPosition:anchor},900));
-    return Promise.allSettled([camera,...crops].map(animation=>animation.finished));
+    const motion={camera,crops,cameraFrom,cropFrom};cgMotion.set(now,motion);
+    return Promise.allSettled([camera,...crops].map(animation=>animation.finished)).then(()=>{
+     if(cgMotion.get(now)===motion)cgMotion.delete(now)
+    })
    }
    if(shown&&oldRole!==shown)return animate(slot,{opacity:0},{opacity:1},160);
    return null
@@ -402,6 +478,9 @@ export function paint(stage,s,v,html){
    });
    ready={settled,reframeOnly:false}
   }else if(reframed||incomingActor)ready={settled:effectsDone,reframeOnly:true};
+  // A same-speaker picture may gate the very first glyph, but a
+  // non-cut authored cue keeps its established text and tap behavior.
+  else if(faceReadiness)ready={settled:faceReadiness,faceOnly:true};
   previous=p;previousEcho=echo
  }
  ui.innerHTML=html;return ready;

@@ -246,3 +246,22 @@
 .introBio .draftRest{font-weight:650;color:var(--slate)}
 .introBio .draftRest span{text-decoration:line-through;text-decoration-color:#9333519c}
 .introBio .draftRest:after{display:none!important}
+
+/* A horizontal phone card keeps the drafts between the toolbar and the
+   narrative on short landscape screens. The portrait composition is unchanged. */
+@media (orientation:landscape) and (max-height:420px){
+ .openingUI .introBio{
+  display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:12px;
+  left:3%;right:auto;width:min(78%,334px);bottom:calc(var(--bottom) + 157px);padding:8px 13px 9px
+ }
+ .openingUI .introBio>div{display:grid;gap:2px}
+ .openingUI .introBio .brand{font-size:16px}
+ .openingUI .introBio .brand img{width:20px}
+ .openingUI .introBio p{margin:0;font-size:13.5px;line-height:1.46;min-height:2.92em}
+}
+@media (orientation:landscape) and (max-height:300px){
+ .openingUI .dialog.narrative{height:124px;padding-block:10px 17px}
+ .openingUI .arrowDown{bottom:5px}
+ .openingUI .introBio{bottom:calc(var(--bottom) + 143px)}
+ .openingUI .notice{padding-block:6px}
+}
