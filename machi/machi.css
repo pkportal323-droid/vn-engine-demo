@@ -241,6 +241,7 @@ nav i{position:absolute;top:9px;left:calc(50% + 10px);border-radius:20px;width:1
 .firstStart .sheetBody .privacy{margin-top:6px;margin-bottom:8px}
 @media(max-height:455px){.sheet.firstStart header{padding-bottom:2px}}
 
+.startFlow{display:contents}
 .startActions{
  flex:none;display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:8px;
  background:#fffeff;border-top:1px solid var(--line);padding:9px 5.5% var(--bottom);
@@ -468,4 +469,24 @@ nav i{position:absolute;top:9px;left:calc(50% + 10px);border-radius:20px;width:1
 @media(max-height:505px){
  .devIntro{display:none}.devNav{margin-bottom:8px}
  .lab header{padding-block:22px 7px}
+}
+
+/* The keyboard changes the visual viewport, not the media query height.
+   Keep the close target fixed. Only when there is no room for both the
+   form and a pinned footer do the two start options scroll with the form. */
+.veil:has(#secret,#forkText){container:inputSheet / size}
+@container inputSheet (max-height:302px){
+ .sheet{min-height:0}
+ .sheet::before{display:none}
+ .sheet header{padding:1px 10px;gap:8px}
+ .sheet header i{width:32px;height:32px;border-radius:11px}
+ .sheet header h3{font-size:16px}
+ .fork textarea{
+  height:clamp(36px,calc(100cqh - var(--top) - 58px),132px);
+  padding:4px 11px;line-height:1.55
+ }
+}
+@container inputSheet (max-height:255px){
+ .startFlow{display:block;min-height:0;overflow:auto;overscroll-behavior-y:contain}
+ .firstStart .sheetBody{overflow:visible}
 }

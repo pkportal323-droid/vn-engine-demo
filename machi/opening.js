@@ -1,3 +1,4 @@
+import {waitForImage} from './stage.js?v=141';
 import {commonIntro,morning} from './story.js?v=48';
 export const legacyIntro=commonIntro;
 // A saved step from the original three-page opening keeps its original meaning.
@@ -108,9 +109,10 @@ export function setOpeningArt(slot,f,page){
  });
  // Once a page starts over the previous picture, a late decode cannot
  // replace it. Keep the same page stable even when a toolbar rerenders it.
- let deadline;
- return Promise.race([load,new Promise(resolve=>{deadline=setTimeout(()=>resolve(''),1100)})]).then(painted=>{
-  clearTimeout(deadline);if(pending.get(slot)!==img)return;
+ // Count this wait just like a portrait or CG: while the reader can
+ // actually see the new shot, not while the tab or history covers it.
+ return waitForImage(load,1100).then(painted=>{
+  if(pending.get(slot)!==img)return;
   if(painted!==art)deferred.set(slot,page);
   if(painted)return show(painted);
   // On a slow link begin over the same illustrated moment, not an empty

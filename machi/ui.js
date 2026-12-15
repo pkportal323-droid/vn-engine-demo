@@ -1,4 +1,4 @@
-import {frame,profileLine,erasedDrafts} from './opening.js?v=121';
+import {frame,profileLine,erasedDrafts} from './opening.js?v=141';
 import {cast,byId,tags} from './story.js?v=48';
 import {labelFor} from './gemini.js?v=23';
 import {paths} from './icons.js';

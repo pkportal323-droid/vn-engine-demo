@@ -8,20 +8,65 @@ const arrivalBudget=1050;
 const restoredActorBudget=1370;
 const reduced=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+// A suspended page must not classify a picture as late. Spend only the
+// visible part of this page's normal decode budget; a genuine network stall
+// still falls back, and an overdue image never pops into a line in progress.
+// History and settings can cover a shot just like switching applications.
+// Keep both reasons independent: closing only one cover must not resume it.
+let sheetCoversShot=false;
+const shotCovered=()=>sheetCoversShot||document.hidden;
+const imageWindows=new Set();
+export function waitForImage(load,remaining,video=null){
+ return new Promise(resolve=>{
+  let began,timer=null;
+  const ticket={finish,sync};
+  function finish(ready){
+   if(!imageWindows.delete(ticket))return;
+   clearTimeout(timer);
+   resolve(ready)
+  }
+  function sync(){
+   if(shotCovered()){
+    if(timer===null)return;
+    clearTimeout(timer);timer=null;
+    remaining=Math.max(0,remaining-(performance.now()-began))
+   }else if(timer===null){
+    began=performance.now();
+    timer=setTimeout(()=>finish(paintedMovie(video)),remaining)
+   }
+  }
+  imageWindows.add(ticket);sync();
+  // A video can still be usable without its poster. In that case,
+  // preserve the normal chance to paint a frame before falling back.
+  const loaded=ok=>{if(ok||!video)finish(ok)};
+  load.then(loaded,()=>loaded(false))
+ })
+}
+
 // A tab switch must not spend the shot while the reader is away. Hold only
 // finite picture cues we actually paused; never start a manually paused
 // animation, another page's media, a spinner or an idle breathing loop.
 const offstage=new Set();
 const shotTargets='.openingStill,.openingArt,.openingUI .notice,.departingProfile,.arrivalWords,.travelTime,.travelTime canvas,.sceneArt,.direction,.curtain,.cgMedia,.cgMedia img,.cgMedia video,.portraitSlot';
 function park(a){
- if(!document.hidden||a.playState!=='running'||!Number.isFinite(a.effect?.getComputedTiming().endTime))return;
+ // The short push toward the morning phone sits *behind* an open
+ // history sheet. Let that preparatory move finish there, rather than
+ // making the reader wait through it a second time. The notification
+ // itself and the prose still need their full uncovered beat.
+ if(!document.hidden&&(a.animationName==='chime'||
+    a.transitionProperty==='transform'&&a.effect?.target?.matches?.('.openingStill[data-shot=buzz]')))return;
+ if(!shotCovered()||a.playState!=='running'||!Number.isFinite(a.effect?.getComputedTiming().endTime))return;
  const t=a.currentTime;
  a.pause();
  if(t!=null)a.currentTime=t;
  offstage.add(a)
 }
-export function syncShotVisibility(stage){
- if(document.hidden){
+export function syncShotVisibility(stage,finishMotion=false){
+ // A history editor needs the old transition to end before its deliberate
+ // rewind can run. Its text stays held, as do all hidden-tab animations.
+ sheetCoversShot=stage.inert&&!finishMotion;
+ for(const ticket of imageWindows)ticket.sync();
+ if(shotCovered()){
   for(const a of stage.getAnimations({subtree:true})){
    if(a.effect?.target?.matches?.(shotTargets)||a.animationName==='travelGlass'||a.animationName==='chime')park(a)
   }
@@ -32,7 +77,7 @@ export function syncShotVisibility(stage){
  }
 }
 function resumeShots(){
-  if(document.hidden)return;
+  if(shotCovered())return;
   for(const a of offstage){
    if(a.playState!=='paused')continue;
    if(!a.effect?.target?.isConnected){a.cancel();continue}
@@ -141,21 +186,45 @@ function swap(img,url,fallback='',opaque=false){
 // Hold the last visible face while the exact replacement image decodes.
 // The deadline belongs to the line, not the network. A late face is
 // available for the next compatible line but never interrupts this one.
+function loadFace(slot,current,url,ahead=false){
+ const img=new Image();img.className=current.className;img.alt='';
+ if(ahead)img.fetchPriority='low';
+ const face={url,img,decoded:false,missed:false};
+ faces.set(slot,face);img.src=url;
+ face.ready=img.decode().then(()=>face.decoded=true,()=>{
+  // A speculative miss must not prevent a normal request on its page.
+  if(ahead&&faces.get(slot)===face)faces.delete(slot);
+  return false
+ });
+ return face
+}
+// Only Go uses individual expression files. Prepare exactly one already
+// validated, adjacent page, never an unparsed stream fragment or a guessed
+// branch. Its image stays detached; only changeFace can put it on screen.
+export function prepareNextFace(scene){
+ if(scene.id!=='go'||!active?.isConnected||previousEcho||shotCovered()||navigator.connection?.saveData)return;
+ const p=scene.pages[scene.cursor],next=scene.pages[scene.cursor+1];
+ if(previous!==p||!next||next.hidden||next.black||next.fullscreen||next.cg||next.shot||next.site!==p.site)return;
+ if(portraitOf(byId.go,next,'other')!=='other'||next.fx?.some?.(f=>f?.name==='fade_to_black'||f?.name==='fade_from_black'))return;
+ const slot=active.querySelector('.portraitSlot');
+ if(!slot||slot.hidden||slot.dataset.role!=='other'||faces.has(slot))return;
+ const picture=slot.querySelector('.standingOther'),target=compactFace(next.emotion);
+ if(picture?.naturalWidth&&!picture.hidden&&picture.getAttribute('src')===compactFace(p.emotion)&&target!==compactFace(p.emotion))
+  loadFace(slot,picture,target,true)
+}
 function changeFace(slot,current,url,cycle){
- let face=faces.get(slot);
- if(face?.url!==url){
-  const img=new Image();img.className=current.className;img.alt='';
-  img.src=url;face={url,img,decoded:false,missed:false};
-  face.ready=img.decode().then(()=>face.decoded=true,()=>false);faces.set(slot,face);
- }
+ const pending=faces.get(slot);
+ const face=pending?.url===url?pending:loadFace(slot,current,url);
+ if(!face.decoded)face.img.fetchPriority='auto';
  swaps.delete(current);
- return Promise.race([face.ready,nap(165).then(()=>false)]).then(ok=>{
+ return waitForImage(face.ready,165).then(ok=>{
   if(!ok){face.missed=true;return}
   if(revision===cycle&&current.isConnected&&faces.get(slot)===face){
    current.replaceWith(face.img);faces.delete(slot)
   }
  })
 }
+const canPlayMovie=()=>!document.hidden&&!active?.closest('[inert]');
 function reel(slot,key,rate){
  const old=slot.querySelector('video');
  if(old&&old.dataset.cg!==key){old.pause();old.remove()}
@@ -164,7 +233,7 @@ function reel(slot,key,rate){
  if(!video){
   const file=movies[key];
   video=document.createElement('video');video.dataset.cg=key;
-  video.className='reel background';video.autoplay=!document.hidden;video.loop=true;
+  video.className='reel background';video.autoplay=canPlayMovie();video.loop=true;
   video.muted=true;video.defaultMuted=true;video.volume=0;video.playsInline=true;video.controls=false;
   video.setAttribute('aria-hidden','true');video.disablePictureInPicture=true;
   video.poster='./media/'+file.poster+'.webp';
@@ -174,7 +243,7 @@ function reel(slot,key,rate){
   slot.appendChild(video);
   video.addEventListener('error',()=>{video.hidden=true});
   video.addEventListener('playing',()=>{video.hidden=false});
-  if(!document.hidden)video.play().catch(()=>{video.hidden=true})
+  if(canPlayMovie())video.play().catch(()=>{video.hidden=true})
  }
  const value=Number.isFinite(rate)?Math.max(.25,Math.min(rate,3)):1;
  if(video.playbackRate!==value)video.playbackRate=value;
@@ -183,7 +252,7 @@ export function pauseMovies(){
  active?.querySelectorAll('video').forEach(video=>video.pause())
 }
 export function resumeMovie(){
- if(document.hidden)return;
+ if(!canPlayMovie())return;
  const frame=active?.querySelector('.cgMedia:not(.outgoing)');
  if(!frame||deferredCG.has(frame))return;
  const video=frame.querySelector('video');
@@ -251,7 +320,11 @@ function retargetCGCamera(frame){
 }
 const paintedMovie=video=>!!video&&!video.hidden&&video.readyState>=2;
 const nap=ms=>new Promise(done=>setTimeout(done,ms));
-const stopping=()=>{revision++;for(const a of animations)a.cancel();animations=[]};
+const stopping=()=>{
+ revision++;
+ for(const ticket of imageWindows)ticket.finish(false);
+ for(const a of animations)a.cancel();animations=[]
+};
 export const stageBusy=()=>!!active?.classList.contains('transitioning');
 function runFX(container,p,paintArt,old,leavingCG,backdropChanged){
  const art=container.querySelector('.sceneArt'),fx=container.querySelector('.direction'),shade=container.querySelector('.curtain');
@@ -447,7 +520,7 @@ export function paint(stage,s,v,html){
     // A restored scene does not have a preceding walk or establishing
     // panel to prefetch its actor. Allow a little decoding time beyond
     // the backdrop, but don't hold an unusable request indefinitely.
-    return Promise.race([load,nap(oldShot?620:restoredActorBudget).then(()=>false)]).then(ok=>{
+    return waitForImage(load,oldShot?620:restoredActorBudget).then(ok=>{
      if(!current(node))return;
      if(!ok){node.dataset.deferred=key;return}
      delete node.dataset.deferred;delete node.dataset.retried;
@@ -498,10 +571,8 @@ export function paint(stage,s,v,html){
    if(cg&&(oldCG!==cg||recoverCG)){
     const token=revision,video=now.querySelector('video'),delay=opaque?450:650;
     now.style.opacity='0';
-    const deadline=nap(delay).then(()=>paintedMovie(video));
-    const decoded=decode(still).then(ok=>ok||!video?ok:deadline);
     const release=()=>discardCG(outgoing);
-    return Promise.race([decoded,deadline]).then(ok=>{
+    return waitForImage(decode(still),delay,video).then(ok=>{
      if(!now.isConnected||token!==revision){release();return}
      if(!ok){deferredCG.set(now,page);video?.pause();release();return}
      deferredCG.delete(now);now.style.opacity='1';resumeMovie();
@@ -538,7 +609,7 @@ export function paint(stage,s,v,html){
   const handoff=shown&&oldRole&&!waitingActor&&shown!==oldRole&&!echo&&!p.fx?.length&&!reduced();
   if(cut||scriptedCut){
    const asset=poster?'./media/'+poster+'.webp':p.black||p.fullscreen?'':backdrop;
-   const picture=asset?Promise.race([preload(asset),nap(arrivalBudget)]):null;
+   const picture=asset?waitForImage(preload(asset),arrivalBudget):null;
    // Await the curtain and any already-started dissolve. Only asset loading
    // is bounded; an authored visual transition still gets to finish first.
    const token=revision;
@@ -547,7 +618,7 @@ export function paint(stage,s,v,html){
     if((!cg||deferredCG.has(cgFrame))&&!p.black&&!p.fullscreen&&!keepFallback&&token===revision&&art.isConnected){
      const image=art.querySelector('.sceneBackground');
      if(!bgReady(image)&&image.getAttribute('src')===backdrop){
-      await Promise.race([image.decode().catch(()=>{}),nap(175)])
+      await waitForImage(image.decode(),175)
      }
      // If the connection is stalled, settle on the soft backdrop. A later
      // successful decode is staged on the next page, never mid-sentence.
@@ -567,6 +638,10 @@ export function paint(stage,s,v,html){
    sameVoice:!!faceReadiness&&!echo&&!previousEcho&&p.speaker&&
     previous?.speaker===p.speaker&&previous.kind===p.kind&&previous.to===p.to
   };
+  if(id==='go'&&shown==='other'&&!echo){
+   const token=revision;
+   effectsDone.then(()=>{if(token===revision)prepareNextFace(page.scene)})
+  }
   previous=p;previousEcho=echo
  }
  ui.innerHTML=html;

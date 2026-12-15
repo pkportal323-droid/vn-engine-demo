@@ -1,10 +1,10 @@
-import {frame,trialLine,erasedDrafts,prepareOpening,setOpeningArt} from './opening.js?v=121';
+import {frame,trialLine,erasedDrafts,prepareOpening,setOpeningArt} from './opening.js?v=141';
 import {createWriter,paceFrom} from './letters.js?v=127';
 import {defaultActions,savedVisual} from './scene.js?v=48';
-import {paint,leave,prepare,showPassage,resumeMovie,pauseMovies,stageBusy,syncShotVisibility} from './stage.js?v=122';
+import {paint,leave,prepare,prepareNextFace,showPassage,resumeMovie,pauseMovies,stageBusy,syncShotVisibility} from './stage.js?v=141';
 import {byId,tags,newStory,addLog,begin,enterEncounter,advanceDay,bookTurn,demoTurn,makePayload,SceneReader,draftLike,rewind,syncTurn,upgradeLog,cast} from './story.js?v=48';
 import {defaults,labelFor,allowedModel,pacificDay,fetchModels,generate} from './gemini.js?v=23';
-import {esc,icon,btn,cta,line,storyLog,title,narrative,hub,profile,promise,play,refreshTags,recoverGoCard} from './ui.js?v=121';
+import {esc,icon,btn,cta,line,storyLog,title,narrative,hub,profile,promise,play,refreshTags,recoverGoCard} from './ui.js?v=141';
 
 const $=sel=>document.querySelector(sel);
 const stage=$('#stage'),sheets=$('#sheets'),note=$('#toast');
@@ -67,7 +67,9 @@ function visibleBeat(ms,stillHere,canSee=()=>true,draw=null){
    if(previous&&wasVisible&&visible)elapsed+=Math.min(limit,now-previous);
    if(visible&&draw)draw(Math.min(1,elapsed/ms));
    previous=now;wasVisible=visible;
-   if(elapsed>=ms)resolve(true);else requestAnimationFrame(tick)
+   // A same-speaker replacement has a zero-ms beat. Even then, wait
+   // for a visible frame or the first glyph can appear underneath a cover.
+   if(visible&&elapsed>=ms)resolve(true);else requestAnimationFrame(tick)
   };
   requestAnimationFrame(tick)
  })
@@ -243,6 +245,9 @@ function renderPreferences(){
 }
 function changed(){save();render()}
 const focusView=()=>[s,s?.phase,s?.day,s?.scene?.pages?.[s.scene.cursor]??s?.step,v.tab,v.detail];
+// The trip itself already finishes under a menu. Editing an old turn
+// must also let a finite input lock finish, without advancing the text.
+const syncCovers=()=>syncShotVisibility(stage,modal==='fork'||arrivalBusy());
 function show(name,heading,body,glyph='',style='',goBack='close',actions=''){
  const trigger=document.activeElement;
  if(!modal&&!sheetOpener&&stage.contains(trigger)&&trigger?.matches('button[data-a],[role="button"][tabindex]')){
@@ -250,7 +255,10 @@ function show(name,heading,body,glyph='',style='',goBack='close',actions=''){
  }
  if(busy&&modal!==name){busy.abort();busy=null}
  clearTimeout(clock);writer.pause(true);stage.inert=true;modal=name;
- sheets.innerHTML=`<div class="veil"><section role="dialog" tabindex="-1" aria-modal="true" aria-label="${esc(heading)}" class="sheet ${style}"><header>${glyph?`<i>${icon(glyph,23)}</i>`:''}<h3>${esc(heading)}</h3>${goBack?btn(goBack,icon('close'),'muted round','aria-label="閉じる"'):''}</header><div class="sheetBody scroll">${body}</div>${actions?`<footer class="startActions">${actions}</footer>`:''}</section></div>`;
+ syncCovers();pauseMovies();
+ const pane=`<div class="sheetBody scroll">${body}</div>`;
+ const content=actions?`<div class="startFlow">${pane}<footer class="startActions">${actions}</footer></div>`:pane;
+ sheets.innerHTML=`<div class="veil"><section role="dialog" tabindex="-1" aria-modal="true" aria-label="${esc(heading)}" class="sheet ${style}"><header>${glyph?`<i>${icon(glyph,23)}</i>`:''}<h3>${esc(heading)}</h3>${goBack?btn(goBack,icon('close'),'muted round','aria-label="閉じる"'):''}</header>${content}</section></div>`;
  // The scrim itself is clickable, not just a delegated ancestor on touch WebKit.
  const backdrop=sheets.firstElementChild;
  backdrop.firstElementChild.focus({preventScroll:true});
@@ -263,7 +271,9 @@ function show(name,heading,body,glyph='',style='',goBack='close',actions=''){
 }
 function dismiss(){
  if(busy){busy.abort();busy=null}
- modal='';sheets.innerHTML='';stage.inert=false;command=null;drawnHistory=null;refresh();
+ modal='';sheets.innerHTML='';stage.inert=false;command=null;drawnHistory=null;
+ syncCovers();refresh();
+ queueMicrotask(()=>{if(!modal)resumeMovie()});
  const opener=sheetOpener;
  if(opener)queueMicrotask(()=>{
   // A child sheet may close directly into its parent in the same dispatch.
@@ -728,6 +738,7 @@ async function act(action,source=s,fork=-1,model=v.model){
    else{
     // A complete unread line is ready. Change only the cue, leaving the
     // current text node, typing cursor, and camera untouched.
+    if(scene.pages.length===scene.cursor+2)prepareNextFace(scene);
     const waiting=stage.querySelector('.lineEnd .typing');
     if(waiting)waiting.parentElement.innerHTML=icon('down',17)
    }
@@ -1001,14 +1012,26 @@ function viewport(){
  const vv=window.visualViewport,r=document.documentElement.style;
  if(vv&&vv.scale!==1)return;
  const height=vv?.height||innerHeight,shrunk=lastVisibleHeight&&height<lastVisibleHeight-1;
+ // The editor can shrink even as the keyboard retreats and the reading
+ // pane returns. A textarea keeps its old scroll offset if the insertion
+ // point is now a whole page below it. Follow only an already visible
+ // end caret. A manual review position or selection is never an edit.
+ const field=document.activeElement;
+ const resized=height!==lastVisibleHeight;
+ const drafting=field?.id==='forkText'||v.writing&&field?.matches('#stage .compose textarea');
+ const followTail=resized&&drafting&&
+  field.value.length&&field.selectionStart===field.value.length&&
+  field.scrollTop+field.clientHeight>=field.scrollHeight-2;
  lastVisibleHeight=height;
  r.setProperty('--vh',height+'px');r.setProperty('--vy',(vv?.offsetTop||0)+'px');
  if(v.writing&&$('.pickDock'))$('.pickDock').scrollTop=9999;
+ if(followTail)field.scrollTop=field.scrollHeight;
  if(s?.phase==='play'){readingCue();choiceRail()}
- const field=document.activeElement;
  // Some mobile keyboards shrink only the visual viewport. Keep the active
  // sheet field in view without resetting manually scrolled settings.
- if(field?.id==='secret'||shrunk&&field?.matches('.sheetBody input,.sheetBody textarea')){
+ // A viewport pan alone must not snap the reader from the terms or
+ // the start buttons back to a focused password field.
+ if(resized&&field?.id==='secret'||shrunk&&field?.matches('.sheetBody input,.sheetBody textarea')){
   const view=field.id==='search'?field.closest('.sheetBody'):null;
   const first=view?.querySelector('.modelList')?.firstElementChild;
   // Keep the first search result above the keyboard as well as its field.
@@ -1020,10 +1043,10 @@ window.visualViewport?.addEventListener('resize',viewport);window.visualViewport
 window.addEventListener('resize',viewport);window.addEventListener('pageshow',viewport);
 // A late local image can start its dissolve after the tab was hidden.
 for(const event of ['transitionrun','animationstart']){
- stage.addEventListener(event,()=>{if(document.hidden)syncShotVisibility(stage)},true)
+ stage.addEventListener(event,()=>{if(document.hidden||modal)syncCovers()},true)
 }
 document.addEventListener('visibilitychange',()=>{
- syncShotVisibility(stage);
+ syncCovers();
  if(document.hidden){
   clearHold();clearTimeout(clock);writer.pause(true);pauseMovies();
   if($('#secret'))$('#secret').type='password'

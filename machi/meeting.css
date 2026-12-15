@@ -242,3 +242,29 @@
  backdrop-filter:inherit
 }
 .encounterView.sceneBeat .storyWindow.sameVoice .speakerTag{visibility:visible;pointer-events:none}
+
+/* Landscape software keyboards can leave just one usable row. Keep the
+   input, the character count, and the way back visible at the same time.
+   The count separates Send from Back to prevent accidental submissions. */
+@container (max-height:245px){
+ .encounterView .pickDock.writing{
+  --compactTarget:clamp(32px,calc(100cqh - var(--top) - var(--bottom) - 49px),44px);
+  display:flex;align-items:center;gap:4px;left:2.5%;right:2.5%;
+  max-height:none;overflow:visible;padding:1px 5px 1px 1px
+ }
+ .pickDock.writing .compose{flex:1;min-width:0;padding:0 1px 0 11px;gap:4px}
+ .pickDock.writing .compose textarea{height:1.55em;min-width:0;line-height:1.55}
+ .pickDock.writing .submit{width:var(--compactTarget);height:var(--compactTarget)}
+ .pickDock.writing .composeFoot{flex:none;flex-direction:row-reverse;gap:7px;padding:0 5px 0 1px}
+ .pickDock.writing .composeFoot button{min-height:var(--compactTarget);line-height:1.2;gap:2px}
+ .pickDock.writing .composeFoot #length{font-size:11px}
+}
+@container (max-height:245px) and (max-width:385px) and (min-height:165px){
+ .pickDock.writing .composeFoot{flex-direction:column;gap:0}
+ .pickDock.writing .composeFoot button{min-height:30px}
+ .pickDock.writing .composeFoot #length{line-height:1.15}
+}
+
+@container (min-height:205px) and (max-height:245px){
+ .pickDock.writing .compose textarea{height:3.1em}
+}
