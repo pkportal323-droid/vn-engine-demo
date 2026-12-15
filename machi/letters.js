@@ -30,6 +30,47 @@ export function planText(text,cps){
   return p
  })
 }
+// Only the two scripted profile drafts use this timing function. A phone
+// gesture is slower than the prose describing it, particularly when the
+// field empties. Retain every original grapheme and punctuation interval.
+function planGestures(part,text,gesture){
+ let last='',lastAt=0,delay=0,prose=0,moving=false;
+ for(const glyph of part){
+  const prefix=text.slice(0,glyph.end),next=gesture(prefix);
+  if(next!==last){
+   const gap=!last?510:next.length>last.length?215:182;
+   delay+=Math.max(0,lastAt+gap-glyph.at-delay);
+   lastAt=glyph.at+delay;last=next;glyph.gesture=true;moving=true;
+   glyph.prose=prose
+  }else{
+   // Only the phone moves as a word appears or disappears. The narration
+   // catches up in a single phrase, not a second, competing keyboard.
+   if(moving)delay+=Math.max(0,lastAt+(last?420:285)-glyph.at-delay);
+   moving=false;
+   if(prefix.endsWith('「'))glyph.prose=prose;else prose=glyph.end
+  }
+  glyph.at+=delay
+ }
+ const end=part.at(-1);
+ if(end)end.at=Math.max(end.at,lastAt+530)
+}
+// Each surface gets its own punctuation and a legible beat. Keep the
+// same pausable clock and one tap to reveal all surfaces on this page.
+function planPage(nodes,cps,gesture){
+ let start=0,offset=0;
+ return nodes.flatMap(node=>{
+  const part=planText(node.textContent,Math.min(cps,Number(node.dataset.maxCps)||cps));
+  if(cps&&gesture)planGestures(part,node.textContent,gesture);
+  for(const glyph of part){glyph.at+=start;glyph.end+=offset}
+  if(part.length){
+   const rest=cps?Number(node.dataset.rest)||0:0;
+   if(rest)part.at(-1).rest=true;
+   start=part.at(-1).at+rest;
+   offset=part.at(-1).end
+  }
+  return part
+ })
+}
 export function positionAt(plan,t){
  let l=0,r=plan.length;
  while(l<r){const m=(l+r)>>>1;if(plan[m].at<=t)l=m+1;else r=m}
@@ -47,8 +88,9 @@ export function createWriter(onComplete){
   s.last=s.pos;
   // One tap completes every surface on this page (e.g. profile, then dialogue).
   // The untouched tail still reserves the same line breaks and window height.
+  const visible=s.prose?.get(s.pos)??s.pos;
   for(const part of s.parts){
-   const n=Math.max(0,Math.min(part.value.length,s.pos-part.offset));
+   const n=Math.max(0,Math.min(part.value.length,visible-part.offset));
    if(n===part.last)continue;
    part.last=n;
    if(n===part.value.length){
@@ -76,24 +118,28 @@ export function createWriter(onComplete){
   const s=current;
   if(!s.el.isConnected){reset();return}
   let pos=positionAt(s.plan,t-s.start);
+  // A dropped frame can span the end of the phone and the start of the
+  // reply. Count the pause from the actual paint of that last character.
+  const stopAt=s.rests.find(g=>g.end>s.pos&&g.end<=pos);
+  if(stopAt){pos=stopAt.end;s.start=now()-stopAt.at}
   if(s.steady&&pos>s.pos){
    // The on-screen phone is an action to watch, not just prose to catch up.
    // Defer later keystrokes after a dropped frame instead of jumping over them.
    const glyph=s.plan.find(g=>g.end>s.pos);
-   if(glyph&&pos>glyph.end){pos=glyph.end;s.start=t-glyph.at}
+   if(glyph&&(pos>glyph.end||glyph.gesture)){pos=glyph.end;s.start=now()-glyph.at}
   }
   s.pos=Math.max(s.pos,pos);
   paint();if(done())onComplete();else id=requestAnimationFrame(tick)
  }
  function reset(){stop();current?.root.classList.remove('spelling');current=null}
- function bind(root,token,cps,sync,steady=false){
+ function bind(root,token,cps,sync,gesture=null){
   const nodes=Array.from(root?.querySelectorAll('[data-letters]')||[]),el=nodes[0];
   if(!el){reset();return}
   const text=nodes.map(node=>node.textContent).join(''),old=current;
   if(old?.el===el&&old.token===token&&old.rate===cps)return;
   stop();
   const same=old&&old.token===token&&old.text===text;
-  const plan=same&&old.rate===cps?old.plan:planText(text,cps);
+  const plan=same&&old.rate===cps?old.plan:planPage(nodes,cps,gesture);
   const pos=cps===0?text.length:same?old.pos:positionAt(plan,0);
   const elapsed=same&&old.rate===cps?Math.max(0,(paused?old.frozen:now())-old.start):plan.find(g=>g.end===pos)?.at||0;
   let offset=0;
@@ -109,7 +155,9 @@ export function createWriter(onComplete){
    }
    return part
   });
-  const t=now();current={el,root,parts,sync,steady,token,plan,text,pos,rate:cps,start:t-elapsed,frozen:t};
+  const rests=nodes.length>1?plan.filter(g=>g.rest):[];
+  const prose=gesture?new Map(plan.filter(g=>g.prose!==undefined).map(g=>[g.end,g.prose])):null;
+  const t=now();current={el,root,parts,sync,steady:!!gesture,token,plan,rests,prose,text,pos,rate:cps,start:t-elapsed,frozen:t};
   paint(true);if(!paused&&!done())id=requestAnimationFrame(tick)
  }
  function pause(value){

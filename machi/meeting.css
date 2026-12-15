@@ -30,12 +30,14 @@
  background:radial-gradient(ellipse at 74% 37%,#7c657b52,transparent 46%),
   radial-gradient(ellipse at 18% 71%,#53647955,transparent 48%),linear-gradient(145deg,#101f34,#0b1220 76%)
 }
-.sceneArt .portraitSlot{
- --size:min(102cqw,73cqh);
+/* Let the controls and the portrait use one square-frame calculation. */
+.encounterView>.sceneArt,.encounterView>.sceneUI{
  --lift:max(var(--bottom),calc(var(--textH) + var(--bottom) - 25px));
+ --actorH:min(102cqw,73cqh,max(0px,calc(100cqh - var(--lift) - var(--top) - 33px)))
+}
+.sceneArt .portraitSlot{
  position:absolute;bottom:var(--lift);
- /* It is a square, with an upper limit below the toolbar on short screens. */
- width:auto;aspect-ratio:1;height:min(var(--size),max(0px,calc(100cqh - var(--lift) - var(--top) - 33px)));
+ width:auto;aspect-ratio:1;height:var(--actorH);
  transform:translateX(-50%);pointer-events:none;filter:drop-shadow(0 5px 7px #040b1d66)
 }
 .portraitSlot[data-role=lead]{left:30%}
@@ -74,16 +76,78 @@
  max-height:clamp(46%,calc(100% - 224px),54%);flex:none;margin-inline:2.2%
 }
 @container (max-height:560px){
- .sceneArt .portraitSlot{--lift:max(30px,calc(var(--textH) + var(--bottom) - 22px))}
+ .encounterView>.sceneArt,.encounterView>.sceneUI{--lift:max(30px,calc(var(--textH) + var(--bottom) - 22px))}
 }
 @container (max-height:410px){
  .arrivalWords{bottom:calc(var(--bottom) + 8cqh)}
 }
 
+/* On ordinary portrait screens, the list may scroll before it covers
+   the face. No portrait, no reserved space: CG, scenery and full text
+   retain their own layouts. The composer remains independent. */
+@container (min-height:516px){
+ .sceneArt[data-layout$="-only"]~.sceneUI .pickDock:not(.writing){
+  max-height:max(108px,calc(.695 * var(--actorH) - 58px))
+ }
+}
+/* In a short portrait viewport a narrow rail beside the actor leaves
+   both eyes and the mouth clear without moving the reading window. */
+@container (min-height:391px) and (max-height:515.99px){
+ .sceneArt[data-layout=other-only]~.sceneUI .pickDock:not(.writing){left:var(--sides);right:38%}
+ .sceneArt[data-layout=lead-only]~.sceneUI .pickDock:not(.writing){left:41%;right:var(--sides)}
+ .sceneArt[data-layout$="-only"]~.sceneUI .choice{
+  gap:6px;padding:5px 8px;line-height:1.36;border-radius:14px
+ }
+ .sceneArt[data-layout$="-only"]~.sceneUI .choiceList .choice svg{display:none}
+ .sceneArt[data-layout$="-only"]~.sceneUI .choice i{width:20px;height:20px}
+}
+@container (max-height:390px){
+ .sceneArt[data-layout=other-only]~.sceneUI .pickDock:not(.writing){
+  max-height:calc(100% - var(--top) - var(--bottom) - 33px - .25 * var(--actorH))
+ }
+}
+
+/* Keep the scrollbar affordance visible even before a touch scroll.
+   The rail is purely visual, outside the copy, and never steals a tap. */
+.pickDock .moreActions{position:relative}
+.pickDock .moreActions::before,.pickDock .moreActions::after{
+ content:"";position:absolute;z-index:1;right:-1.5px;top:0;
+ width:3px;height:var(--listH);pointer-events:none;border-radius:3px;background:#0b152bbb;
+ box-shadow:0 0 0 .5px #b0c6eb75
+}
+.pickDock .moreActions::after{
+ top:var(--railY);height:var(--railH);background:#ffdfeb;box-shadow:0 0 3px #22091da6
+}
+@media (pointer:coarse){
+ .pickDock .moreActions .choiceList{scrollbar-width:none}
+ .pickDock .moreActions .choiceList::-webkit-scrollbar{display:none}
+}
+@media (pointer:fine){
+ .pickDock .moreActions:has(.choiceList:hover)::before,.pickDock .moreActions:has(.choiceList:hover)::after{display:none}
+}
+
 /* See the new place or CG first. Restoring a menu/line does not replay this beat. */
 .encounterView .storyWindow,.openingView .dialog.narrative{transition:opacity .18s ease}
+/* A blank insertion point during a hesitation, not an unrelated prompt
+   blinking in for a fraction of a second between two discarded drafts. */
+.openingUI .introBio [data-trial]:empty::after{
+ content:"";display:inline-block;width:2px;height:1em;vertical-align:-.13em;background:#bb1644
+}
+.openingUI .notice{animation:none}
+.openingView.awaitPhone .notice{visibility:hidden}
 .encounterView.sceneBeat :is(.storyWindow,.pickDock,.tinyModel),
-.openingView.sceneBeat :is(.dialog.narrative,.introBio){visibility:hidden;opacity:0;pointer-events:none}
+.openingView.sceneBeat :is(.dialog.narrative,.introBio),
+.openingUI .dialog.narrative:has([data-letters]:not(.inking) > .unread){visibility:hidden;opacity:0;pointer-events:none}
+
+/* Show a soft reading edge only when a lower line is still off screen. */
+.storyWindow.moreText .storyText{
+ -webkit-mask-image:linear-gradient(#000 calc(100% - 15px),transparent);
+ mask-image:linear-gradient(#000 calc(100% - 15px),transparent)
+}
+.storyWindow.moreText:not(.fullText) .lineEnd:empty::after{
+ content:"";display:block;width:7px;height:7px;margin:0 4px 3px;
+ border:solid var(--tone,#a8bedc);border-width:0 1.5px 1.5px 0;transform:rotate(45deg)
+}
 
 /* A brief, undated ellipsis before the authored establishing panel. */
 .travelTime{
@@ -91,19 +155,34 @@
  pointer-events:none;text-align:center;color:#e5e7f4;background:#080d18;
  font:650 clamp(19px,5.65cqw,25px)/1.55 var(--serif);letter-spacing:.20em
 }
-.travelTime::before{
- position:absolute;inset:-7%;content:"";z-index:-1;opacity:.29;
- background:linear-gradient(90deg,#0b1123dd,transparent 43%,#0b1024c4),url(./media/walk.webp) 50% 55%/cover;
- filter:saturate(.6) blur(2px)
+.travelTime>canvas{
+ position:absolute;z-index:-2;inset:-8% -12%;width:124%;height:116%;object-fit:cover;
+ opacity:.5
 }
-.travelTime>span{display:grid;grid-template-columns:24px auto 24px;align-items:center;gap:15px}
+/* A sheet is already over softened scenery; don't resample it again. */
+#stage:has(.inTransit) + #sheets .veil{
+ backdrop-filter:none;-webkit-backdrop-filter:none;background:#0a1327ad
+}
+.travelTime::before{
+ position:absolute;inset:0;content:"";z-index:-1;
+ background:linear-gradient(110deg,#04081a8c,transparent 42%,#04081a61),
+  linear-gradient(180deg,#080d1852,transparent 22%,#060c1ab3 52%,transparent 82%,#050916b3)
+}
+.travelTime::after{
+ position:absolute;inset:-20% -30%;content:"";z-index:-1;
+ background:linear-gradient(103deg,transparent 29%,#c9d9f40d 32%,transparent 33%,#ffefdb0f 43%,transparent 47%,#0c122252 65%,transparent 69%)
+}
+.travelTime>span{display:grid;grid-template-columns:24px auto 24px;align-items:center;gap:15px;text-shadow:0 2px 7px #060c1e}
 .travelTime>span::before,.travelTime>span::after{content:"";height:1px;background:#bcbad6;opacity:.64}
+.darkArrival.inTransit{background:#020308}
 .darkArrival.inTransit .arrivalWords{visibility:hidden}
 @media(prefers-reduced-motion:no-preference){
  .travelTime{animation:travelIn .25s ease-out both}
- .travelTime::before{animation:travelDrift 2.1s ease-out both}
+ .travelTime>canvas{animation:travelDrift 1.76s ease-out both}
+ .travelTime::after{animation:travelGlass 1.76s ease-out both}
  @keyframes travelIn{from{opacity:0}to{opacity:1}}
- @keyframes travelDrift{from{transform:translateX(4%) scale(1.06)}to{transform:translateX(-2%) scale(1.01)}}
+ @keyframes travelDrift{from{transform:translateX(7%) scale(1.08)}to{transform:translateX(-6%) scale(1.01)}}
+ @keyframes travelGlass{from{transform:translateX(18%)}to{transform:translateX(-18%)}}
 }
 
 /* Fade the outgoing place before the already saved following morning. */

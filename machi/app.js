@@ -1,10 +1,10 @@
 import {frame,trialLine,erasedDrafts,prepareOpening,setOpeningArt} from './opening.js?v=72';
-import {createWriter,paceFrom} from './letters.js?v=10';
+import {createWriter,paceFrom} from './letters.js?v=91';
 import {defaultActions,savedVisual} from './scene.js?v=48';
-import {paint,leave,prepare,resumeMovie,pauseMovies,stageBusy} from './stage.js?v=73';
+import {paint,leave,prepare,showPassage,resumeMovie,pauseMovies,stageBusy} from './stage.js?v=100';
 import {byId,tags,newStory,addLog,begin,enterEncounter,advanceDay,bookTurn,demoTurn,makePayload,SceneReader,draftLike,rewind,syncTurn,upgradeLog,cast} from './story.js?v=48';
 import {defaults,labelFor,allowedModel,pacificDay,fetchModels,generate} from './gemini.js?v=23';
-import {esc,icon,btn,cta,line,storyLog,title,narrative,hub,profile,promise,play,refreshTags,recoverGoCard} from './ui.js?v=72';
+import {esc,icon,btn,cta,line,storyLog,title,narrative,hub,profile,promise,play,refreshTags,recoverGoCard} from './ui.js?v=80';
 
 const $=sel=>document.querySelector(sel);
 const stage=$('#stage'),sheets=$('#sheets'),note=$('#toast');
@@ -18,7 +18,8 @@ stage.addEventListener('error',({target})=>{
 const prefix='machi.v3.',memory=new Map();
 let clock,toastTimer,modal='',sheetOpener=null,busy=null,auto=false,s=null,apiKey='',known=defaults.slice();
 let settingPicks=[],settingFirst='',settingOrigin='',modeOrigin='',connectTarget='',keySettings=null,privacySettings=null,command=null;
-let tabScroll=0,locationScroll=0,lastAction='',activeMode='demo',slotTarget='',onlineSlot=null;
+const browsing=new Map();
+let lastAction='',activeMode='demo',slotTarget='',onlineSlot=null;
 const v={tab:'match',filter:'all',localTags:[],detail:null,writing:false,draft:'',model:defaults[0],online:false};
 const guard=t=>typeof t==='string'&&(/(?:AIza[\w-]{29,}|AQ\.[a-z0-9_.-]{28,})/i.test(t)||(apiKey&&t.includes(apiKey)));
 const cleanIds=list=>Array.isArray(list)?[...new Set(list.filter(allowedModel))]:[];
@@ -53,27 +54,56 @@ const sceneAnimating=()=>stageBusy()||arrivalBusy();
 const changingScene=()=>sceneAnimating()||sceneSettling();
 // Skip hidden intervals; the caller can decide when its moment is visible.
 // Return from a pause on a fresh frame, not on a stale clock interval.
-function visibleBeat(ms,stillHere,canSee=()=>true){
+function visibleBeat(ms,stillHere,canSee=()=>true,draw=null){
  return new Promise(resolve=>{
   let previous=0,elapsed=0,wasVisible=false;
   const tick=now=>{
    if(!stillHere()){resolve(false);return}
    const visible=!document.hidden&&canSee();
-   if(previous&&wasVisible&&visible)elapsed+=Math.min(85,now-previous);
+   // A history sheet may cover the trip while the next scene is prepared.
+   // Don't stretch that background action to hold back the editor. Text
+   // still waits behind the sheet, and a hidden tab never spends its beat.
+   const limit=modal?220:draw?38:85;
+   if(previous&&wasVisible&&visible)elapsed+=Math.min(limit,now-previous);
+   if(visible&&draw)draw(Math.min(1,elapsed/ms));
    previous=now;wasVisible=visible;
    if(elapsed>=ms)resolve(true);else requestAnimationFrame(tick)
   };
   requestAnimationFrame(tick)
  })
 }
-function clearSceneTurn(){
- sceneTurn?.panel.classList.remove('sceneBeat');sceneTurn=null
+// Reach black on an actual visible frame. A return from the lock screen
+// or a dropped paint must not substitute a hard cut for the evening fade.
+async function finishDissolve(layer,current,show){
+ layer.style.animation='none';
+ const ready=await visibleBeat(255,current,()=>true,n=>{
+  const t=n*n*(3-2*n);
+  layer.style.opacity=String(show?t:1-t)
+ });
+ return ready&&visibleBeat(42,current)
 }
-function followPicture(panel,ready,ms){
+function clearSceneTurn(){
+ sceneTurn?.panel.classList.remove('sceneBeat','awaitPhone');sceneTurn=null
+}
+function followPicture(panel,ready,ms,notify=false){
  clearSceneTurn();const beat=sceneTurn={panel};panel.classList.add('sceneBeat');
  writer.pause(true);
  const current=()=>sceneTurn===beat&&panel.isConnected;
- Promise.resolve(ready).catch(()=>{}).then(()=>visibleBeat(ms,current,()=>!modal)).then(ok=>{
+ let settled=Promise.resolve(ready).catch(()=>{});
+ if(notify){
+  // The morning notification belongs to the phone in the new picture,
+  // not to the outgoing room. A menu redraw must not ring a second time.
+  panel.classList.add('awaitPhone');
+  settled=settled.then(async()=>{
+   if(!await visibleBeat(55,current,()=>!modal))return;
+   panel.classList.remove('awaitPhone');
+   const card=panel.querySelector('.notice');
+   if(card&&!reducedMotion.matches)await card.animate(
+    [{opacity:0,transform:'translateY(-9px)'},{opacity:1,transform:'none'}],
+    {duration:260,easing:'ease-out'}).finished.catch(()=>{})
+  })
+ }
+ settled.then(()=>visibleBeat(ms,current,()=>!modal)).then(ok=>{
   if(ok&&current()){clearSceneTurn();refresh()}
  })
 }
@@ -100,13 +130,14 @@ function save(){if(s)return put('auto',snapshot())}
 function resetView(){
  press=null;draftCursor=null;draftChoiceScroll=0;clearSceneTurn();writer.reset();
  auto=false;v.tab='match';v.detail=null;v.filter='all';v.localTags=s?.tags.slice()||[];
- v.hidden=false;v.pending=false;v.draft='';v.writing=false;tabScroll=0;locationScroll=0;lastAction='';
+ v.hidden=false;v.pending=false;v.draft='';v.writing=false;browsing.clear();lastAction='';
 }
 function refresh(){
  clearTimeout(clock);
  const paused=!!(busy||modal||document.hidden||v.hidden||arrivalBusy()||sceneSettling());
  writer.pause(paused);
  if(paused||!writer.done())return;
+ if(s?.phase==='play'){readingCue();choiceRail()}
  if(s?.phase==='promise')clock=setTimeout(arrive,pace?2450:3300);
  if(auto&&['intro','morning'].includes(s?.phase))clock=setTimeout(next,2150+Math.min(frame(s).copy.length*25,1600));
 }
@@ -149,16 +180,23 @@ function render({alreadyRead=false}={}){
   // before the prose too, without a pause on an unchanged camera.
   const reframe=art.dataset.shot!==f.shot&&art.querySelector('.onAir')?.dataset.art===f.art;
   const picture=setOpeningArt(art,f,page);
-  if(picture||notice)followPicture(panel,picture,reducedMotion.matches?345:590);
-  else if(reframe)followPicture(panel,null,reducedMotion.matches?190:265);
+  if(picture||notice||reframe){
+   // The same still can be moving long after a new crop is requested.
+   // Start the reading beat at the actual end of that camera move. No
+   // transform exists for reduced motion or an unchanged framing.
+   const camera=reframe?art.querySelector('.onAir').getAnimations().filter(a=>a.transitionProperty==='transform'):[];
+   const settled=camera.length?Promise.allSettled(camera.map(a=>a.finished)):picture;
+   const ms=picture||notice?(reducedMotion.matches?345:590):(reducedMotion.matches?190:265);
+   followPicture(panel,settled,ms,notice)
+  }
   panel.querySelector('.openingUI').innerHTML=view;
   const card=panel.querySelector('[data-trial]');
-  // The on-screen phone has its own readable tempo. It should not erase
-  // a whole word between frames at the normal dialogue typing speed.
-  writer.bind(panel,page,card&&pace?Math.min(11,pace):pace,card?visible=>{
+  // Keep the short phone gestures legible, while letting the narration
+  // between them flow. Both remain on one pausable, skippable timeline.
+  writer.bind(panel,page,card&&pace?Math.min(17,pace):pace,card?visible=>{
    if(visible===f.copy){card.className='draftRest';card.innerHTML=erasedDrafts}
    else{card.className='';card.textContent=trialLine(visible)}
-  }:null,!!card);
+  }:null,card?trialLine:null);
  }else{
   writer.reset();
   if(departing){
@@ -195,6 +233,13 @@ function render({alreadyRead=false}={}){
   }
  }
  refresh();
+}
+function renderPreferences(){
+ // Preferences can be reached from either the app or a live decision.
+ const list=()=>stage.querySelector('.hubBody,.choiceList');
+ const offset=list()?.scrollTop;
+ render();
+ if(offset)list()?.scrollTo(0,offset)
 }
 function changed(){save();render()}
 const focusView=()=>[s,s?.phase,s?.day,s?.scene?.pages?.[s.scene.cursor]??s?.step,v.tab,v.detail];
@@ -263,6 +308,7 @@ function restore(item,origin=''){
  if(item.mode==='gemini'&&!apiKey){onlineSlot=item;keyPanel('restore',origin);return}
  if(item.mode==='demo'&&apiKey){lab?.clear();activeMode='demo';apiKey=''}
  dismiss();s=item.s;upgradeLog(s);resetView();v.model=picks.includes(item.model)?item.model:pref;
+ if(s.phase==='promise')prepare(s.scene.id);
  activeMode=item.mode==='gemini'&&apiKey?'gemini':'demo';changed();
 }
 function home(){
@@ -286,17 +332,23 @@ function stepStory(){
  }else return;
  logPage();
 }
-function next(keyboard=false){if(changingScene())return;if(v.hidden){dispatch('restoreUI',keyboard);return}if(writer.reveal())return;if(flow&&(!flow.accepted||s.scene.cursor===s.scene.pages.length-1)){flow.advance=flow.accepted;return}stepStory();changed()}
+function next(keyboard=false){if(changingScene())return;if(v.hidden){dispatch('restoreUI',keyboard);return}if(writer.reveal()||readRest())return;if(flow&&(!flow.accepted||s.scene.cursor===s.scene.pages.length-1)){flow.advance=flow.accepted;return}stepStory();changed()}
 function arrive(){
  const panel=stage.querySelector('.darkArrival'),story=s;
  if(!panel||story?.phase!=='promise'||arrivalBusy())return;
  clearTimeout(clock);writer.pause(true);panel.classList.add('transitioning','inTransit');
  panel.setAttribute('aria-label','時間が経ち、会う場面へ移ります');
  panel.insertAdjacentHTML('beforeend','<span class="travelTime" aria-hidden="true"><span>それから</span></span>');
- visibleBeat(reducedMotion.matches?980:1760,()=>s===story&&panel.isConnected).then(ok=>{
-  if(ok&&panel.isConnected&&s===story&&enterEncounter(story)){logPage();changed()}
-})
- }
+ const film=panel.querySelector('.travelTime'),moving=!reducedMotion.matches;
+ showPassage(film,story.scene.id);
+ const current=()=>s===story&&panel.isConnected;
+ // End in the same black as the scripted opening of the new place.
+ visibleBeat(moving?1490:980,current).then(async ok=>{
+  if(!ok||!current())return;
+  if(moving&&!await finishDissolve(film,current,false))return;
+  if(current()&&enterEncounter(story)){logPage();changed()}
+ })
+}
 function finish(){
  const meet=s.phase==='play',h=meet?'今日はここまでにする？':'今日は誰にも会わない？';
  const copy=meet?byId[s.scene.id].name+'と別れて、翌朝に進みます。また会うときは「チャット」から連絡できます。':
@@ -307,21 +359,34 @@ function finish(){
 function nextMorning(){
  const old=stage.firstElementChild;
  advanceDay(s);resetView();logPage();save();
- if(reducedMotion.matches||!old?.animate){render();return}
+ if(reducedMotion.matches||!old){render();return}
  const curtain=document.createElement('div');
  curtain.className='dayCurtain full';curtain.setAttribute('aria-hidden','true');
  old.inert=true;stage.append(curtain);sceneTurn={panel:old};
  const show=()=>{if(curtain.isConnected){clearSceneTurn();render()}};
  // The date is already saved. The outgoing place fades while only the
  // existing next-morning picture and reading beat decide when prose starts.
- curtain.animate([{opacity:0},{opacity:1}],{duration:260,easing:'ease-in',fill:'forwards'}).finished.then(show,show)
+ finishDissolve(curtain,()=>curtain.isConnected,true).then(ok=>{if(ok)show()})
+}
+// Within this morning, each tab should feel like its own screen. Keep
+// list positions out of saves and reset them together on a new day.
+function rememberList(){
+ const el=$('.hubBody');
+ if(el)browsing.set(v.tab,{y:el.scrollTop,w:el.clientWidth,h:el.clientHeight})
+}
+function restoreList(card){
+ const el=$('.hubBody'),saved=browsing.get(v.tab);
+ if(!el||!saved)return;
+ el.scrollTop=saved.y;
+ // A rotation or browser-bar resize while a profile was open may have
+ // placed its card below the fold. Reveal it without moving touch focus.
+ if(card&&(saved.w!==el.clientWidth||saved.h!==el.clientHeight)){
+  el.querySelector('button[data-a="'+CSS.escape(card)+'"]')?.scrollIntoView({block:'nearest',inline:'nearest'})
+ }
 }
 function openTab(id){
  if(v.tab===id)return;
- const grid=$('.gridView');
- if(grid)locationScroll=grid.scrollTop;
- v.tab=id;v.detail=null;render();
- if(id==='grid')$('.gridView').scrollTop=locationScroll;
+ rememberList();v.tab=id;v.detail=null;render();restoreList()
 }
 function menu(){
  show('menu','メニュー',devLink()+line('save','セーブ・ロード','save')+line('log','履歴','log')+line('settings','設定','gear')+line('title','タイトルへ','home',autoWarning()||'ここまで自動保存されます。'),'menu');
@@ -425,7 +490,7 @@ function completeKey(){
  const dest=connectTarget;dismiss();
  if(dest==='start'){start();return}
  if(dest==='restore'){const item=onlineSlot;onlineSlot=null;restore({...item,mode:activeMode});return}
- save();render();
+ save();renderPreferences();
  if(dest==='settings')returnSettings();
  else if(apiKey&&s?.phase==='play')models();else toast(apiKey?'接続しました。生成するモデルを選べます。':'キーを使わない体験版です。');
 }
@@ -583,6 +648,44 @@ function restoreChoiceScroll(offset){
  const choices=$('.choiceList');
  if(choices&&offset!=null)choices.scrollTop=offset
 }
+// A paragraph may fit on the phone but not after rotation. Do not advance
+// past text still below the window. No extra tap on a fully visible page.
+const unseen=e=>e?.clientHeight&&e.scrollHeight-e.scrollTop-e.clientHeight>5;
+function readingCue(){
+ const body=$('.storyText');if(!body?.clientHeight||!writer.done())return;
+ const box=body.closest('.storyWindow'),more=unseen(body);
+ box.classList.toggle('moreText',more);
+ if(box.classList.contains('hasPick')){
+  if(more){body.setAttribute('role','button');body.tabIndex=0}
+  else{body.removeAttribute('role');body.removeAttribute('tabindex')}
+ }
+}
+function readRest(){
+ if(s?.phase!=='play')return false;
+ const body=$('.storyText');if(!unseen(body))return false;
+ // Leave a line of overlap, as a visual anchor on the smallest windows.
+ const line=parseFloat(getComputedStyle(body.firstElementChild).lineHeight);
+ body.scrollTop+=line*Math.max(1,Math.floor(body.clientHeight/line)-1);
+ readingCue();return true
+}
+// A phone may hide its native scrollbars until the first gesture. A
+// position mark makes additional actions visible without a new control.
+function choiceRail(list=$('.choiceList')){
+ if(!list)return;
+ const panel=list.parentElement,h=list.clientHeight,all=list.scrollHeight;
+ const extra=all-h;
+ if(h<20||extra<=2){panel.classList.remove('moreActions');return}
+ const thumb=Math.max(16,h*h/all);
+ const y=(h-thumb)*Math.min(1,Math.max(0,list.scrollTop/extra));
+ panel.classList.add('moreActions');
+ panel.style.setProperty('--listH',h+'px');
+ panel.style.setProperty('--railH',thumb+'px');
+ panel.style.setProperty('--railY',y+'px')
+}
+stage.addEventListener('scroll',e=>{
+ if(e.target.matches?.('.storyText'))readingCue();
+ else if(e.target.matches?.('.choiceList'))choiceRail(e.target)
+},true);
 function readingOffset(){
  const body=$('.storyText');
  // The composer can hide, but not replace, this paragraph on short screens.
@@ -735,7 +838,14 @@ function dispatch(action,keyboard=false){
   case 'editPast':editPast(n);break;
   case 'regenerate':redo(n);break;
   case 'dev':lab?.handle(value);break;
-  case 'auto':auto=!auto;render();break;
+  case 'auto':{
+   // Switching AUTO changes the clock, not the picture. Leave the phone
+   // mid-keystroke and the player's focus on the same toolbar button.
+   const button=stage.querySelector('.openingUI [data-a="auto"]');
+   if(!button)return;
+   auto=!auto;button.classList.toggle('on',auto);
+   button.setAttribute('aria-pressed',String(auto));refresh();break
+  }
   case 'double':while(s.phase==='intro'||s.phase==='morning')stepStory();changed();break;
   case 'menu':menu();break;
   case 'save':slots();break;
@@ -755,10 +865,10 @@ function dispatch(action,keyboard=false){
    if(save())toast('保存しました。明日の朝から反映されます。');
    break
   }
-  case 'person':tabScroll=$('.hubBody').scrollTop;v.detail=value;render();if(keyboard)focusAppAction('back');break;
+  case 'person':rememberList();v.detail=value;render();if(keyboard)focusAppAction('back');break;
   case 'back':{
    const from='person:'+v.detail;
-   v.detail=null;render();$('.hubBody').scrollTop=tabScroll;
+   v.detail=null;render();restoreList(keyboard?'':from);
    // A liked card can disappear while its profile is open. Return to the active filter instead.
    if(keyboard&&!focusAppAction(from,true))focusAppAction(v.tab==='grid'?'filter:'+v.filter:'tab:'+v.tab,true);
    break
@@ -806,7 +916,8 @@ function dispatch(action,keyboard=false){
    picks=settingPicks.slice();pref=settingFirst;if(!s||!picks.includes(v.model))v.model=pref;
    pace=paceFrom(Number($('#pace').value));
    const preferencesSaved=put('prefs',{picks,first:pref,pace}),storySaved=save(),dest=settingOrigin;
-   dismiss();render();if(dest==='models')models();
+   dismiss();renderPreferences();
+   if(dest==='models')models();
    else if(dest==='log')history(false,settingsLogReturn);
    if(preferencesSaved&&storySaved!==false)toast('設定を保存しました。');
    break
@@ -852,7 +963,7 @@ document.addEventListener('click',e=>{
  const openingTool=b?.closest('.openingUI .tools');
  if(!modal&&(changingScene()||e.detail!==0&&started?.locked)&&!openingTool&&!['stop','log','hide','restoreUI'].includes(b?.dataset.a))return;
  if(e.detail!==0&&started&&b?.closest('.choices')&&started.button!==b)return;
- if(!modal&&e.target.closest('.storyWindow')&&writer.reveal())return;
+ if(!modal&&e.target.closest('.storyWindow.hasPick')&&(writer.reveal()||readRest()))return;
  if(!modal&&e.target.closest('[data-advance]')){dispatch('next');return}
  if(!modal&&s?.phase==='play')resumeMovie();
  if(!b||b.disabled||!b.isConnected||(modal&&stage.contains(b)))return;
@@ -893,6 +1004,7 @@ function viewport(){
  lastVisibleHeight=height;
  r.setProperty('--vh',height+'px');r.setProperty('--vy',(vv?.offsetTop||0)+'px');
  if(v.writing&&$('.pickDock'))$('.pickDock').scrollTop=9999;
+ if(s?.phase==='play'){readingCue();choiceRail()}
  const field=document.activeElement;
  // Some mobile keyboards shrink only the visual viewport. Keep the active
  // sheet field in view without resetting manually scrolled settings.

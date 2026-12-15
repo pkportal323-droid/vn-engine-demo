@@ -56,7 +56,7 @@ export function narrative(s,auto,still=false,hidden=false){
  const chapter=intro?'序章':s.day+'日目・朝';
  const name=f.who?`<b class="openingName">${esc(f.who)}</b>`:'';
  const message=f.notify?`<div class="notice"><div>${brand}<small>たった今</small></div><div><strong>今朝のマッチングは ${cards.length} 件です。</strong><span class="bunch">${cards.map(id=>portrait(id)).join('')}</span></div></div>`:'';
- const bio=f.bio||f.draft?`<div class="introBio ${f.draft?'composing':'written'}"><div>${brand}<b>ひとこと</b></div>${f.draft?(still?'<p class="draftRest">'+erasedDrafts+'</p>':'<p data-trial aria-hidden="true"></p>'):'<p data-letters>'+esc(f.bio)+'</p>'}</div>`:'';
+ const bio=f.bio||f.draft?`<div class="introBio ${f.draft?'composing':'written'}"><div>${brand}<b>ひとこと</b></div>${f.draft?(still?'<p class="draftRest">'+erasedDrafts+'</p>':'<p data-trial aria-hidden="true"></p>'):'<p data-letters data-max-cps="18" data-rest="620">'+esc(f.bio)+'</p>'}</div>`:'';
  const end=f.last&&!intro?'machiを開く':'';
  const page=`${name}<p data-letters>${esc(f.copy)}</p><div class="arrowDown"><small>${end}</small>${icon('down',17)}</div>`;
  return `<div class="top"><span class="glass chapter">${chapter}</span><div class="glass tools">${hud.map(([id,label,title])=>btn(id,icon(id,17)+'<small>'+label+'</small>',id==='auto'&&auto?'on':'','aria-label="'+title+'"'+(id==='auto'?' aria-pressed="'+auto+'"':''))).join('')}</div></div>
@@ -127,7 +127,7 @@ export function promise(s){
  const c=byId[s.scene.id],again=s.scene.reunion;
  const a=again?c.name+'さん、また会いたいな。':c.name+'さんに連絡してみよう。';
  const b=again?'返事が来た。今度はどんな話をしよう。':'……よし、会ってくれるみたいだ！';
- const card=`<div class="arrivalWords" aria-label="主人公の台詞"><b>主人公</b><p data-letters>${esc(a)}</p><p data-letters>${esc(b)}</p>${icon('down',17)}</div>`;
+ const card=`<div class="arrivalWords" aria-label="主人公の台詞"><b>主人公</b><p data-letters data-rest="740">${esc(a)}</p><p data-letters>${esc(b)}</p>${icon('down',17)}</div>`;
  return btn('arrive',card,'full promise darkArrival','aria-label="場面を進める"')
 }
 export function play(s,v){
@@ -147,7 +147,8 @@ export function play(s,v){
  const tint=who==='主人公'?'me':who?c.id:'narrator';
  const roleClass=`kind-${kind} tone-${tint}`;
  const next=last?(v.pending?'<i class="typing" aria-label="次の行を受信中"></i>':''):icon('down',17);
- const story=`<div class="storyWindow ${roleClass} ${p.fullscreen?'fullText':''} ${ready?'hasPick':''}">${mark}<div class="storyText scroll" role="button" tabindex="0"${ready?'':' data-advance="1"'}><p${v.echo?'':' data-letters'}>${letter}</p></div><div class="lineEnd">${next}</div></div>`;
+ // One WebKit tap target for the whole window, without an extra tab stop.
+ const story=`<div class="storyWindow ${roleClass} ${p.fullscreen?'fullText':''} ${ready?'hasPick':''}" tabindex="-1"${ready?'':' data-advance="1"'}>${mark}<div class="storyText scroll" role="button" tabindex="0"><p${v.echo?'':' data-letters'}>${letter}</p></div><div class="lineEnd">${next}</div></div>`;
  return header+(ready?'':btn('next','','touchNext','tabindex="-1" aria-label="読み進める"'))+story+actionPanel+
    btn('restoreUI','','restoreUI','aria-label="文字を表示"')
 }

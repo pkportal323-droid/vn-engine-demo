@@ -4,12 +4,21 @@ const assets=new Map(),swaps=new WeakMap(),deferredCG=new WeakMap(),cgMotion=new
 let active=null,previous=null,previousEcho=false,animations=[],revision=0;
 let leadLoad=null,cgResize=null;
 const leadArt='./media/lead-stage.webp';
+const arrivalBudget=1050;
+const restoredActorBudget=1370;
 const reduced=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
 function preload(url){
  if(!assets.has(url)){
   const img=new Image();
   img.src=url;
-  const decode=img.decode().then(()=>true,()=>{
+  const decode=img.decode().then(()=>{
+   if(destinations.has(url)){
+    // A privacy setting or a low-memory device can deny a canvas. The
+    // scenery itself decoded successfully; never reject that image too.
+    try{cachePassage(url,img)}catch{/* fall back to the neutral interlude */}
+   }
+   return true
+  },()=>{
    if(assets.get(url)===decode)assets.delete(url);
    return false
   });
@@ -20,6 +29,32 @@ function preload(url){
 const compactFace=key=>'./media/go-'+(byId.go.faces.includes(key)?key:'neutral')+'.webp';
 const partner=c=>c.id==='go'?compactFace('neutral'):'./media/'+c.id+'-sprite.webp';
 const locationArt=c=>c.id==='go'?'./media/bridge.webp':'./media/'+c.id+'-place.webp';
+// A tiny, deliberately unfocused impression of the destination. Use only
+// decoded local scenery, never a portrait, CG or a new network request.
+const destinations=new Set(Object.values(byId).map(locationArt)),passages=new Map();
+function cachePassage(url,img){
+ // Soften a tiny local copy once, rather than blur a moving, screen-size
+ // texture every frame. No pixel readback, serialization or storage.
+ const source=document.createElement('canvas');
+ source.width=72;source.height=124;
+ const draw=source.getContext('2d');
+ if(!draw)return;
+ draw.drawImage(img,0,0,source.width,source.height);
+ const layer=source.cloneNode(false),ctx=layer.getContext('2d');
+ if(!ctx)return;
+ let sum=0;
+ for(let y=-1;y<=1;y++)for(let x=-1;x<=1;x++){
+  const weight=(x?1:2)*(y?1:2);
+  sum+=weight;ctx.globalAlpha=weight/sum;
+  ctx.drawImage(source,1.25*x,1.25*y)
+ }
+ passages.set(url,layer)
+}
+export function showPassage(target,id){
+ const frame=passages.get(locationArt(byId[id]));
+ // An overdue preview must not change a running passage.
+ if(frame)target.prepend(frame)
+}
 function loadLead(retry=false){
  if(leadLoad&&!retry)return leadLoad.promise;
  const img=new Image(),prior=leadLoad;
@@ -371,7 +406,10 @@ export function paint(stage,s,v,html){
    const token=revision;
    const current=node=>node.isConnected&&token===revision;
    function reveal(node,key,load){
-    return Promise.race([load,nap(620).then(()=>false)]).then(ok=>{
+    // A restored scene does not have a preceding walk or establishing
+    // panel to prefetch its actor. Allow a little decoding time beyond
+    // the backdrop, but don't hold an unusable request indefinitely.
+    return Promise.race([load,nap(oldShot?620:restoredActorBudget).then(()=>false)]).then(ok=>{
      if(!current(node))return;
      if(!ok){node.dataset.deferred=key;return}
      delete node.dataset.deferred;delete node.dataset.retried;
@@ -447,16 +485,22 @@ export function paint(stage,s,v,html){
      if(cgMotion.get(now)===motion)cgMotion.delete(now)
     })
    }
-   if(shown&&oldRole!==shown)return animate(slot,{opacity:0},{opacity:1},160);
+   if(shown&&!waitingActor&&oldRole!==shown)return animate(slot,{opacity:0},{opacity:1},160);
    return null
   };
   const effectsDone=runFX(active,previous===p?{...p,fx:[]}:p,switchImage,previous,!!oldCG&&!cg,backdropChanged);
   // A real reframe is also something to see before the next line. Do not
   // delay on an unchanged crop, a portrait expression, or a slow zoom cue.
   const reframed=previous!==p&&cg===oldCG&&!!cg&&!waiting&&oldFocus!==focus;
+  // A preloaded protagonist still needs the same entrance beat as a
+  // late image. Keep ordinary speaker changes and the player's echo quick.
+  const warmLead=shown==='lead'&&!oldRole&&!waitingActor&&!echo&&!p.fx?.length;
+  // Ordinary handoffs already have a brief portrait fade. Let the first
+  // glyph follow that fade, without adding the longer establishing beat.
+  const handoff=shown&&oldRole&&!waitingActor&&shown!==oldRole&&!echo&&!p.fx?.length&&!reduced();
   if(cut||scriptedCut){
    const asset=poster?'./media/'+poster+'.webp':p.black||p.fullscreen?'':backdrop;
-   const picture=asset?Promise.race([preload(asset),nap(1050)]):null;
+   const picture=asset?Promise.race([preload(asset),nap(arrivalBudget)]):null;
    // Await the curtain and any already-started dissolve. Only asset loading
    // is bounded; an authored visual transition still gets to finish first.
    const token=revision;
@@ -477,10 +521,10 @@ export function paint(stage,s,v,html){
     return Promise.allSettled(moving.map(animation=>animation.finished))
    });
    ready={settled,reframeOnly:false}
-  }else if(reframed||incomingActor)ready={settled:effectsDone,reframeOnly:true};
+  }else if(reframed||incomingActor||warmLead)ready={settled:effectsDone,reframeOnly:true};
   // A same-speaker picture may gate the very first glyph, but a
   // non-cut authored cue keeps its established text and tap behavior.
-  else if(faceReadiness)ready={settled:faceReadiness,faceOnly:true};
+  else if(faceReadiness||handoff)ready={settled:faceReadiness||effectsDone,faceOnly:true};
   previous=p;previousEcho=echo
  }
  ui.innerHTML=html;return ready;
