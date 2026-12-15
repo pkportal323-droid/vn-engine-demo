@@ -1,10 +1,10 @@
-import {frame,trialLine,erasedDrafts,prepareOpening,setOpeningArt} from './opening.js?v=159';
-import {createWriter,paceFrom} from './letters.js?v=142';
+import {frame,trialLine,erasedDrafts,prepareOpening,setOpeningArt,retireOpening} from './opening.js?v=198';
+import {createWriter,paceFrom} from './letters.js?v=198';
 import {defaultActions,savedVisual} from './scene.js?v=48';
-import {paint,leave,prepare,prepareNextFace,showPassage,resumeMovie,pauseMovies,stageBusy,syncShotVisibility} from './stage.js?v=159';
+import {paint,leave,prepare,prepareNextFace,showPassage,resumeMovie,pauseMovies,stageBusy,syncShotVisibility} from './stage.js?v=190';
 import {byId,tags,newStory,addLog,begin,enterEncounter,advanceDay,bookTurn,demoTurn,makePayload,SceneReader,draftLike,rewind,syncTurn,upgradeLog,cast} from './story.js?v=48';
 import {defaults,labelFor,allowedModel,pacificDay,fetchModels,generate} from './gemini.js?v=23';
-import {esc,icon,btn,cta,line,storyLog,title,narrative,hub,profile,promise,play,refreshTags,recoverGoCard} from './ui.js?v=161';
+import {esc,icon,btn,cta,line,storyLog,title,narrative,hub,profile,promise,play,refreshTags,recoverGoCard} from './ui.js?v=199';
 
 const $=sel=>document.querySelector(sel);
 const stage=$('#stage'),sheets=$('#sheets'),note=$('#toast');
@@ -54,7 +54,7 @@ const sceneAnimating=()=>stageBusy()||arrivalBusy();
 const changingScene=()=>sceneAnimating()||sceneSettling();
 // Skip hidden intervals; the caller can decide when its moment is visible.
 // Return from a pause on a fresh frame, not on a stale clock interval.
-function visibleBeat(ms,stillHere,canSee=()=>true,draw=null){
+function visibleBeat(ms,stillHere,canSee=()=>true,draw=null,refreshPicture=null){
  return new Promise(resolve=>{
   let previous=0,elapsed=0,wasVisible=false;
   const tick=now=>{
@@ -65,6 +65,9 @@ function visibleBeat(ms,stillHere,canSee=()=>true,draw=null){
    // still waits behind the sheet, and a hidden tab never spends its beat.
    const limit=modal?220:draw?38:85;
    if(previous&&wasVisible&&visible)elapsed+=Math.min(limit,now-previous);
+   // A placeholder is not time spent looking at the illustration. If it
+   // becomes available before the first word, give it its own quiet beat.
+   if(visible&&refreshPicture?.())elapsed=0;
    if(visible&&draw)draw(Math.min(1,elapsed/ms));
    previous=now;wasVisible=visible;
    // A same-speaker replacement has a zero-ms beat. Even then, wait
@@ -87,7 +90,7 @@ async function finishDissolve(layer,current,show){
 function clearSceneTurn(){
  sceneTurn?.panel.classList.remove('sceneBeat','awaitPhone');sceneTurn=null
 }
-function followPicture(panel,ready,ms,notify=false,beforeRead=null){
+function followPicture(panel,ready,ms,notify=false,beforeRead=null,refreshPicture=null){
  clearSceneTurn();const beat=sceneTurn={panel};panel.classList.add('sceneBeat');
  writer.pause(true);
  const current=()=>sceneTurn===beat&&panel.isConnected;
@@ -105,7 +108,7 @@ function followPicture(panel,ready,ms,notify=false,beforeRead=null){
     {duration:260,easing:'ease-out'}).finished.catch(()=>{})
   })
  }
- settled.then(()=>visibleBeat(ms,current,()=>!modal)).then(ok=>{
+ settled.then(()=>visibleBeat(ms,current,()=>!modal,null,refreshPicture)).then(ok=>{
   if(ok&&current()){beforeRead?.();clearSceneTurn();refresh()}
  })
 }
@@ -130,7 +133,7 @@ function getSave(k='auto'){
 }
 function save(){if(s)return put('auto',snapshot())}
 function resetView(){
- press=null;draftCursor=null;draftChoiceScroll=0;clearSceneTurn();writer.reset();
+ press=null;editingAgain=null;draftCursor=null;draftChoiceScroll=0;clearSceneTurn();writer.reset();
  auto=false;v.tab='match';v.detail=null;v.filter='all';v.localTags=s?.tags.slice()||[];
  v.hidden=false;v.pending=false;v.draft='';v.writing=false;browsing.clear();lastAction='';
 }
@@ -170,6 +173,8 @@ function render({alreadyRead=false}={}){
  v.echo=flow&&!flow.accepted&&flow.source===s?lastAction:'';
  const opening=s?.phase==='intro'||s?.phase==='morning';
  const arriving=s?.phase==='hub'&&!!stage.querySelector('.openingView');
+ const outgoing=stage.firstElementChild;
+ if(s&&outgoing?.matches('.title')||!opening&&outgoing?.matches('.openingView'))retireOpening(outgoing);
  const departing=s?.phase==='promise'&&!reducedMotion.matches&&stage.firstElementChild?.matches('.app')?stage.firstElementChild:null;
  const view=!s?title(getSave()?.s,tabOnly('auto')):s.phase==='hub'?(v.detail?profile(s,v.detail):hub(s,v)):s.phase==='promise'?promise(s):s.phase==='play'?play(s,v):narrative(s,auto,!pace,v.hidden);
  if(s?.phase==='play'){
@@ -180,7 +185,7 @@ function render({alreadyRead=false}={}){
   const picture=paint(stage,s,v,view);
   if(picture){
    const reduce=reducedMotion.matches,beat=picture.faceOnly?0:picture.reframeOnly?(reduce?185:245):(reduce?385:660);
-   followPicture(stage.firstElementChild,picture.settled,beat,false,picture.beforeRead)
+   followPicture(stage.firstElementChild,picture.settled,beat,false,picture.beforeRead,picture.refreshPicture)
   }
   if(v.writing)restoreCursor();
   writer.bind(stage.firstElementChild,page,alreadyRead?0:pace);
@@ -206,7 +211,7 @@ function render({alreadyRead=false}={}){
   // The same artwork can cut to a different framing. Let that picture land
   // before the prose too, without a pause on an unchanged camera.
   const reframe=art.dataset.shot!==f.shot&&art.querySelector('.onAir')?.dataset.art===f.art;
-  const picture=setOpeningArt(art,f,page);
+  const beat={},picture=setOpeningArt(art,f,page,beat);
   if(picture||notice||reframe){
    // The same still can be moving long after a new crop is requested.
    // Start the reading beat at the actual end of that camera move. No
@@ -214,7 +219,7 @@ function render({alreadyRead=false}={}){
    const camera=reframe?art.querySelector('.onAir').getAnimations().filter(a=>a.transitionProperty==='transform'):[];
    const settled=camera.length?Promise.allSettled(camera.map(a=>a.finished)):picture;
    const ms=picture||notice?(reducedMotion.matches?345:590):(reducedMotion.matches?190:265);
-   followPicture(panel,settled,ms,notice)
+   followPicture(panel,settled,ms,notice,null,()=>beat.poll?.())
   }
   panel.querySelector('.openingUI').innerHTML=view;
   const card=panel.querySelector('[data-trial]');
@@ -331,6 +336,7 @@ function cancel(){
  if(modal==='askData'){command=null;data();return}
  if(modal==='askSlot'){command=null;slots(slotTarget==='load');return}
  if(modal==='fork'){history();return}
+ if(modal==='key'&&editingAgain){dismiss();returnToEditor();return}
  if(modal==='key'&&keySettings){dismiss();returnSettings();return}
  const back=modal==='settings'?settingOrigin:modal==='key'?modeOrigin:'';
  if(modal==='key'&&connectTarget==='restore')onlineSlot=null;
@@ -527,12 +533,12 @@ function keyPanel(target='switch',origin=''){
  if(target==='start'||target==='restore')prepareOpening();
  const firstStart=target==='start',launch=firstStart||target==='restore';
  const rejoin=target==='switch'&&activeMode==='gemini'&&!apiKey;
- const primary=apiKey?'接続中のキーで'+(launch?'始める':'続ける'):'接続を確認して'+(launch?'始める':'使う');
- const offline=launch?'キーなしで体験する（固定シナリオ）':apiKey?'キーを解除して体験版へ':'体験版で続ける';
+ const primary=editingAgain?'接続して編集に戻る':apiKey?'接続中のキーで'+(launch?'始める':'続ける'):'接続を確認して'+(launch?'始める':'使う');
+ const offline=editingAgain?'体験版の編集に戻る':launch?'キーなしで体験する（固定シナリオ）':apiKey?'キーを解除して体験版へ':'体験版で続ける';
  const startActions=firstStart?cta('connect',apiKey?'このキーで始める':'接続して始める','key')+
   btn('offline','<span>キーなしで体験する<small>固定シナリオ</small></span>','outline'):'';
  show('key',launch?'プレイ前の設定':'Gemini API の設定',`${firstStart?'':'<h2>Gemini API キーの入力</h2>'}
- <p class="sub">${rejoin?'今の場面はそのままです。続きの生成に使うにはキーをもう一度入力してください。':'物語の自動生成にはキーが必要です。'}行動・人物設定・相手との履歴を Google に送信します。</p>
+ <p class="sub">${editingAgain?'編集中の文はそのままです。接続だけでは再生成しません。':rejoin?'今の場面はそのままです。続きの生成に使うにはキーをもう一度入力してください。':'物語の自動生成にはキーが必要です。'}行動・人物設定・相手との履歴を Google に送信します。</p>
  <div class="keyLabel"><label for="secret">Gemini API キー</label>${url('https://aistudio.google.com/api-keys','キーを取得')}</div>
  <div class="keyInput"><input id="secret" type="password" placeholder="${apiKey?'接続中。変更する場合のみ入力':'キーを貼り付け'}" autocomplete="off" spellcheck="false" autocorrect="off" autocapitalize="off" maxlength="512">${btn('reveal',icon('eye',22),'round','aria-label="キーの表示切り替え"')}</div>
  <div id="keyError" role="alert"></div><small class="safe">${icon('shield',16)}起動中だけ保持。端末のセーブには含めません。</small>
@@ -553,7 +559,8 @@ function completeKey(){
  if(dest==='start'){start();return}
  if(dest==='restore'){const item=onlineSlot;onlineSlot=null;restore({...item,mode:activeMode});return}
  save();renderPreferences();
- if(dest==='settings')returnSettings();
+ if(editingAgain)returnToEditor();
+ else if(dest==='settings')returnSettings();
  else if(apiKey&&s?.phase==='play')models();else toast(apiKey?'接続しました。生成するモデルを選べます。':'キーを使わない体験版です。');
 }
 const faults={
@@ -675,13 +682,31 @@ function commitContents(state,turn,original){
 function parkFlow(){
  const state=flow;if(!state)return;
  flow=null;v.pending=false;state.job.abort();
- if(!state.accepted){v.writing=state.wasWriting;return {choiceScroll:state.choiceScroll,readScroll:state.readScroll}}
+ if(!state.accepted){
+  v.writing=state.wasWriting;editingAgain=state.edit;
+  return {choiceScroll:state.choiceScroll,readScroll:state.readScroll}
+ }
  const turn=state.reader.finish({partial:true});
  commitContents(state,turn,completeLines(state.raw));
  save();
 }
 function leaveInput(){
  draftCursor=null;draftChoiceScroll=0;v.draft='';v.writing=false;lastAction='';
+}
+// An edit is a local draft, not a turn. Keep it in memory only while
+// the key panel is on top or until the first valid line of the new story.
+// Never persist it, and never send it on successful reconnection.
+let editingAgain=null;
+const redoLabel=()=>activeMode==='demo'?'ここからやり直す':apiKey?'ここから再生成':'再接続して続ける';
+function returnToEditor(edit=editingAgain){
+ editingAgain=null;
+ if(!edit||edit.row!==s?.log[edit.i]||guard(edit.text))return;
+ editPast(edit.i,edit.text,edit.model);
+ const area=$('#forkText');if(!area)return;
+ area.value=edit.text;area.setSelectionRange(edit.a,edit.b,edit.direction);area.scrollTop=edit.y;
+ fitEditor(area,edit.view);
+ $('.sheetBody').scrollTop=edit.sheet;
+ if(activeMode==='gemini'&&$('#forkModel')?.value!==edit.model)toast('利用できるモデルを選び直しました。')
 }
 function editPast(i,edited,attemptedModel=v.model){
  if(flow)return;
@@ -691,30 +716,80 @@ function editPast(i,edited,attemptedModel=v.model){
  const selected=picks.includes(attemptedModel)?attemptedModel:v.model;
  const options=picks.map(id=>`<option value="${esc(id)}" ${id===selected?'selected':''}>${esc(labelFor(id))}</option>`).join('');
  const selector=activeMode==='gemini'?`<label>このやり直しに使うモデル<select id="forkModel">${options}</select></label>`:'<p class="sub">体験版の固定シナリオでやり直します。</p>';
- const html=`<p class="sub">${esc(note)}</p><label>${row.day}日目の行動<textarea aria-label="過去の行動を編集" id="forkText" maxlength="500" rows="4">${esc(edited??row.text)}</textarea></label>${selector}${cta('regenerate:'+i,activeMode==='gemini'?'ここから再生成':'ここからやり直す','sync')}${btn('log','履歴に戻る','cancel')}`;
+ const html=`<p class="sub">${esc(note)}</p><label>${row.day}日目の行動<textarea aria-label="過去の行動を編集" id="forkText" maxlength="500" rows="4">${esc(edited??row.text)}</textarea></label>${selector}${cta('regenerate:'+i,redoLabel(),'sync')}${btn('log','履歴に戻る','cancel')}`;
  show('fork','行動を編集',html,'pen','fork');
 }
 function redo(i){
  // Reading can wait behind the editor without disabling its own action.
  // Real animation locks still apply to history regeneration.
  if(sceneAnimating())return;
- const action=$('#forkText')?.value.trim();
+ const area=$('#forkText'),action=area?.value.trim();
  if(!action||guard(action)){toast('行動を入力してください。');return}
  const chosen=$('#forkModel')?.value;
  const model=picks.includes(chosen)?chosen:v.model;
+ const edit={i,row:s.log[i],text:area.value,model,sheet:$('.sheetBody').scrollTop,view:editorView(area),
+  a:area.selectionStart,b:area.selectionEnd,direction:area.selectionDirection,y:area.scrollTop};
+ if(activeMode==='gemini'&&!apiKey){
+  editingAgain=edit;keyPanel('switch');return
+ }
  let branch;
  try{branch=rewind(s,i)}catch{toast('この行動の直前の情報が残っていません。');return}
- dismiss();act(action,branch,i,model)
+ dismiss();act(action,branch,edit)
 }
-function restoreChoiceScroll(offset){
- const choices=$('.choiceList');
- if(choices&&offset!=null)choices.scrollTop=offset
+// The keypad, a rotation or a split view can change both the line
+// wraps and the height of a choice while the player is writing. Remember
+// the point they were reading, not a pixel in a different layout. No
+// prompt, action text or DOM node is kept with this temporary bookmark.
+function choicePosition(list=$('.choiceList')){
+ if(!list)return;
+ const top=list.scrollTop,height=list.clientHeight,total=list.scrollHeight;
+ const saved=scrollMarks.get(list);
+ // A transient taller viewport may fit the whole list, clamp it to
+ // either edge, or round the current offset. Keep the original point
+ // until the reader moves again instead of bookmarking that clamp.
+ if(saved&&sameScrollSize(list,saved)&&saved.top===top)return saved.point;
+ if(top<=0||!height)return 0;
+ const rows=saved?.rows&&sameScrollSize(list,saved)?saved.rows:choiceRows(list);
+ return pointInChoices(rows,{height,total,width:list.clientWidth},top)
+}
+function choiceRows(list){
+ const origin=list.getBoundingClientRect().top-list.scrollTop;
+ return Array.from(list.children,node=>{
+  const row=node.getBoundingClientRect();
+  return {top:row.top-origin,height:row.height}
+ })
+}
+function pointInChoices(rows,{width,height,total},top){
+ if(!top)return 0;
+ const lens=top+height/2,index=rows.findIndex(r=>r.top+r.height>=lens),row=rows[index];
+ return {top,height,total,index,width,at:row?.height?(lens-row.top)/row.height:0}
+}
+const scrollMarks=new WeakMap();
+const sameScrollSize=(list,mark)=>mark.width===list.clientWidth&&mark.height===list.clientHeight&&mark.total===list.scrollHeight;
+function applyChoicePosition(list,mark){
+ if(mark===0||sameScrollSize(list,mark)){
+  list.scrollTop=mark?mark.top:0
+ }else if(mark.total-mark.height-mark.top<=2){
+  list.scrollTop=list.scrollHeight
+ }else{
+  const row=list.children[mark.index]?.getBoundingClientRect();
+  if(row)list.scrollTop+=row.top-list.getBoundingClientRect().top+row.height*mark.at-list.clientHeight/2;
+  else list.scrollTop=mark.top
+ }
+}
+function restoreChoiceScroll(mark){
+ const list=$('.choiceList');
+ if(!list||mark==null)return;
+ applyChoicePosition(list,mark);
+ rememberScrollPoint(list,mark);
+ choiceRail(list)
 }
 // A paragraph may fit on the phone but not after rotation. Do not advance
 // past text still below the window. No extra tap on a fully visible page.
 const unseen=e=>e?.clientHeight&&e.scrollHeight-e.scrollTop-e.clientHeight>5;
 function readingCue(){
  const body=$('.storyText');if(!body?.clientHeight||!writer.done())return;
+ syncScrollPoint(body,paragraphPosition,applyParagraphPosition);
  const box=body.closest('.storyWindow'),more=unseen(body);
  box.classList.toggle('moreText',more);
  if(box.classList.contains('hasPick')){
@@ -733,10 +808,46 @@ function readRest(){
  body.scrollTop+=left<=view-line?left:line*Math.max(1,Math.floor(view/line)-1);
  readingCue();return true
 }
+function rememberScrollPoint(area,point){
+ const mark={point,top:area.scrollTop,width:area.clientWidth,height:area.clientHeight,total:area.scrollHeight};
+ if(mark.total>mark.height&&!area.matches('.fullText .storyText')){
+  if(area.matches('.choiceList')){
+   // Keep numbers only. When the screen briefly fits every choice its
+   // new line wrapping can no longer tell us where we were reading.
+   const was=scrollMarks.get(area);
+   mark.rows=was?.rows&&sameScrollSize(area,was)?was.rows:choiceRows(area)
+  }
+  area.style.setProperty('--readExtent',(mark.total-mark.height)+'px');
+  mark.guarded=true
+ }
+ scrollMarks.set(area,mark)
+}
+function syncScrollPoint(area,measure,apply){
+ if(!area.clientHeight)return;
+ // The scroll event caused by a reflow may arrive before resize.
+ // Restore once per size change, never during normal swiping.
+ const previous=scrollMarks.get(area);
+ if(previous&&!sameScrollSize(area,previous)){
+  let point=previous.point;
+  // A final swipe can precede rotation without an intervening scroll
+  // event. The temporary extent keeps even an intentional return to
+  // the top distinct from a browser clamping the old position to zero.
+  const {width,height,total}=previous,end=total-height,y=area.scrollTop;
+  if((previous.guarded||y>0)&&y!==previous.top&&y>=0&&y<=end&&area.scrollHeight-area.clientHeight>=end){
+   point=previous.rows?pointInChoices(previous.rows,previous,y):y?{top:y,width,height,total}:0
+  }
+  area.style.removeProperty('--readExtent');
+  apply(area,point);
+  rememberScrollPoint(area,point)
+ }else if(!previous||previous.top!==area.scrollTop){
+  rememberScrollPoint(area,measure(area))
+ }
+}
 // A phone may hide its native scrollbars until the first gesture. A
 // position mark makes additional actions visible without a new control.
 function choiceRail(list=$('.choiceList')){
  if(!list)return;
+ syncScrollPoint(list,choicePosition,applyChoicePosition);
  const panel=list.parentElement,h=list.clientHeight,all=list.scrollHeight;
  const extra=all-h;
  if(h<20||extra<=2){panel.classList.remove('moreActions');return}
@@ -751,19 +862,35 @@ stage.addEventListener('scroll',e=>{
  if(e.target.matches?.('.storyText'))readingCue();
  else if(e.target.matches?.('.choiceList'))choiceRail(e.target)
 },true);
+// Offsets are in this page's own coordinates. A user who scrolled to
+// the last line should not have to read it again after rotating. For a
+// partial scroll keep the same part of the paragraph in view.
+function paragraphPosition(body){
+ const previous=scrollMarks.get(body),top=body.scrollTop;
+ if(previous&&(previous.top===top||!sameScrollSize(body,previous)))return previous.point;
+ return top>0?{top,width:body.clientWidth,height:body.clientHeight,total:body.scrollHeight}:0
+}
+function applyParagraphPosition(body,point){
+ if(!point||sameScrollSize(body,point))body.scrollTop=point?point.top:0;
+ else if(point.total-point.height-point.top<=2)body.scrollTop=body.scrollHeight;
+ else body.scrollTop=(point.top+point.height/2)*body.scrollHeight/point.total-body.clientHeight/2
+}
 function readingOffset(){
  const body=$('.storyText');
  // The composer can hide, but not replace, this paragraph on short screens.
- return body?.clientHeight?body.scrollTop:renderedReading?.offset
+ return body?.clientHeight?paragraphPosition(body):renderedReading?.offset
 }
 function restoreReadingScroll(offset){
  if(!offset)return;
  const body=$('.storyText');
- if(body?.clientHeight)body.scrollTop=offset;
- else if(renderedReading)renderedReading.offset=offset
+ if(body?.clientHeight){
+  applyParagraphPosition(body,offset);
+  rememberScrollPoint(body,offset)
+ }else if(renderedReading)renderedReading.offset=offset
 }
-async function act(action,source=s,fork=-1,model=v.model){
- if(busy||flow||(fork<0?changingScene():sceneAnimating())||source?.phase!=='play'||source.scene.cursor!==source.scene.pages.length-1||!action?.trim())return;
+async function act(action,source=s,edit=null){
+ const model=edit?.model??v.model;
+ if(busy||flow||(!edit?changingScene():sceneAnimating())||source?.phase!=='play'||source.scene.cursor!==source.scene.pages.length-1||!action?.trim())return;
  if(guard(action)){toast('API キーを行動欄には入力しないでください。');return}
  lastAction=action.trim();const choice=lastAction;
  if(activeMode==='demo'){
@@ -771,12 +898,12 @@ async function act(action,source=s,fork=-1,model=v.model){
  }
  if(!apiKey){keyPanel('switch');return}
  const payload=makePayload(source,choice,lab?.prompt,lab?.tail);
- if(guard(JSON.stringify(payload))){toast('本文や設定にキーを含めないでください。');return}
+ if(guard(JSON.stringify(payload))){if(edit)returnToEditor(edit);toast('本文や設定にキーを含めないでください。');return}
  const job=new AbortController(),trace=lab?.begin(model,payload);
  const stats=daily();stats.sent[model]=(stats.sent[model]||0)+1;put('counts',stats);
- const choiceScroll=source===s&&fork<0&&!v.writing?$('.choiceList')?.scrollTop:undefined;
- const readScroll=source===s&&fork<0?readingOffset():undefined;
- const state=flow={job,source,sent:payload.contents.at(-2),raw:'',accepted:false,advance:false,wasWriting:v.writing,choiceScroll,readScroll};
+ const choiceScroll=source===s&&!edit&&!v.writing?choicePosition():undefined;
+ const readScroll=source===s&&!edit?readingOffset():undefined;
+ const state=flow={job,source,edit,sent:payload.contents.at(-2),raw:'',accepted:false,advance:false,wasWriting:v.writing,choiceScroll,readScroll};
  v.pending=true;v.writing=false;render();
  const scene=source.scene;
  const reader=state.reader=new SceneReader(byId[scene.id],savedVisual(byId[scene.id],scene),(p,t)=>{
@@ -785,7 +912,7 @@ async function act(action,source=s,fork=-1,model=v.model){
   if(!state.accepted){
    // Commit a branch only after its first complete line has passed validation.
    bookTurn(source,choice,{pages:t.pages,actions:defaultActions()});
-   s=source;state.accepted=true;leaveInput();logPage();changed();return
+   s=source;state.accepted=true;state.edit=null;leaveInput();logPage();changed();return
   }
   syncTurn(s,t);
   if(scene.cursor<scene.pages.length-1){
@@ -834,7 +961,7 @@ async function act(action,source=s,fork=-1,model=v.model){
   // Keep its completed cursor and restore the open composer with the draft.
   v.writing=state.wasWriting;render({alreadyRead:source===s});
   if(source===s){restoreChoiceScroll(state.choiceScroll);restoreReadingScroll(state.readScroll)}
-  if(fork>=0){editPast(fork,choice,model);toast(fault==='cancel'?'元の展開を残しました。':failureTitle);return}
+  if(edit){returnToEditor(edit);toast(fault==='cancel'?'元の展開を残しました。':failureTitle);return}
   if(fault==='cancel'){toast('生成を止めました。');return}
   if(modal)dismiss();errorPanel(faults[fault]?fault:'format',temporaryService)
  }
@@ -846,7 +973,7 @@ let draftCursor=null,draftChoiceScroll=0;
 function rememberCursor(){
  const area=$('#stage textarea');
  if(!area||area.value!==v.draft||!v.draft)return;
- draftCursor={a:area.selectionStart,b:area.selectionEnd,direction:area.selectionDirection,y:area.scrollTop};
+ draftCursor={a:area.selectionStart,b:area.selectionEnd,direction:area.selectionDirection,y:area.scrollTop,view:editorView(area)};
 }
 function restoreCursor(focus=false){
  const area=$('#stage textarea');if(!area)return;
@@ -854,10 +981,11 @@ function restoreCursor(focus=false){
  if(focus)area.focus({preventScroll:true});
  const {a,b,direction,y}=draftCursor||{a:v.draft.length,b:v.draft.length,y:area.scrollHeight};
  area.setSelectionRange(a,b,direction||'none');area.scrollTop=y;
+ fitEditor(area,draftCursor?.view);
 }
 function write(text=v.draft){
  dismiss();const choices=$('.choiceList');
- if(choices)draftChoiceScroll=choices.scrollTop;
+ if(choices)draftChoiceScroll=choicePosition(choices);
  v.writing=true;
  if(text!==v.draft)draftCursor=null;
  v.draft=text;render();restoreCursor(true)
@@ -959,7 +1087,7 @@ function dispatch(action,keyboard=false){
   case 'rewrite':write(lastAction);break;
   case 'models':models();break;
   case 'model':{
-   const choiceScroll=$('.choiceList')?.scrollTop;
+   const choiceScroll=choicePosition();
    v.model=picks[n];dismiss();save();
    if(v.writing)write();
    else{render();restoreChoiceScroll(choiceScroll)}
@@ -1073,6 +1201,22 @@ document.addEventListener('keydown',e=>{
 // caret the reader deliberately left above or below the current view.
 const editorViews=new WeakMap();
 const inEditor=field=>field?.id==='forkText'||v.writing&&field?.matches?.('#stage .compose textarea');
+// Container queries can settle one paint after the viewport event. The
+// history field can also be resized without changing the window. Follow
+// the final text box, not a timeout or a second keyboard focus.
+const editorSizing=typeof ResizeObserver==='undefined'?null:new ResizeObserver(entries=>{
+ for(const {target:field} of entries){
+  if(!field.isConnected||!inEditor(field)){
+   editorSizing.unobserve(field);editorViews.delete(field);continue
+  }
+  const old=editorViews.get(field);
+  if(old&&(old.width!==field.clientWidth||old.height!==field.clientHeight))fitEditor(field,old)
+ }
+});
+function recordEditor(field){
+ if(!editorViews.has(field))editorSizing?.observe(field);
+ editorViews.set(field,editorView(field))
+}
 function editorView(field){
  const c=getComputedStyle(field),width=field.clientWidth;
  // A visible last glyph is enough; the breathing room below the
@@ -1081,15 +1225,19 @@ function editorView(field){
   line:parseFloat(c.lineHeight),top:parseFloat(c.paddingTop),
   content:width-parseFloat(c.paddingLeft)-parseFloat(c.paddingRight)}
 }
-function rememberEditor(e){
- const field=e.target;
- if(!inEditor(field)||field!==document.activeElement)return;
+const openEditors=()=>[v.writing&&$('#stage .compose textarea'),modal==='fork'&&$('#forkText')];
+function rememberEditor(field,editing=false){
+ if(!field||!inEditor(field)||!field.clientWidth||!field.clientHeight)return;
  const prior=editorViews.get(field);
  // Native clamping can dispatch a scroll before the resize notification.
- if(e.type==='scroll'&&prior&&prior.width!==field.clientWidth)return;
- editorViews.set(field,editorView(field))
+ if(!editing&&prior&&(prior.width!==field.clientWidth||prior.height!==field.clientHeight))return;
+ recordEditor(field)
 }
-for(const event of ['focusin','input','scroll'])document.addEventListener(event,rememberEditor,true);
+for(const event of ['focusin','input','scroll','focusout'])
+ document.addEventListener(event,e=>rememberEditor(e.target,event==='focusin'||event==='input'),true);
+// The final scroll may never fire before the app leaves the foreground.
+// Keep only its dimensions and offsets, never the value or a new focus.
+function coverEditors(){for(const field of openEditors())rememberEditor(field)}
 // Textareas don't expose the rectangle of an insertion point. Measure a
 // collapsed caret on one temporary line-wrapping surface, without ever
 // blurring, changing the selection or disturbing IME composition.
@@ -1113,35 +1261,46 @@ function editLine(field,view=editorView(field)){
   return {top,bottom:top+line}
  }finally{paper.remove()}
 }
+// When a dialog or a system app blurs the editor, its insertion point
+// remains meaningful. A failed request can even recreate it at a different
+// width. Follow only a row which was already in view, never a selection or
+// a paragraph the reader scrolled away from. This must not reopen the IME.
+function fitEditor(field,view){
+ if(!field?.clientWidth||!field.clientHeight)return;
+ if(view?.width&&view.height&&(view.width!==field.clientWidth||view.height!==field.clientHeight)){
+  const tail=field.value.length&&field.selectionStart===field.value.length&&view.y+view.height>=view.total-2;
+  if(tail)field.scrollTop=field.scrollHeight;
+  else{
+   const old=editLine(field,view);
+   if(old&&old.top>=view.y-2&&old.bottom<=view.y+view.height+2){
+    const row=editLine(field);
+    if(row&&row.top<field.scrollTop-1)field.scrollTop=Math.floor(row.top);
+    else if(row&&row.bottom>field.scrollTop+field.clientHeight+1)field.scrollTop=Math.ceil(row.bottom-field.clientHeight)
+   }
+  }
+ }
+ recordEditor(field)
+}
 let lastVisibleHeight=0;
 function viewport(){
  const vv=window.visualViewport,r=document.documentElement.style;
  if(vv&&vv.scale!==1)return;
  const height=vv?.height||innerHeight,shrunk=lastVisibleHeight&&height<lastVisibleHeight-1;
- // The editor can shrink even as the keyboard retreats and the reading
- // pane returns. A textarea keeps its old scroll offset if the insertion
- // point is now a whole page below it. Follow only an already visible
- // end caret. A manual review position or selection is never an edit.
- const field=document.activeElement;
- const resized=height!==lastVisibleHeight;
- const drafting=inEditor(field),prior=drafting&&editorViews.get(field);
- const reflow=prior&&prior.width!==field.clientWidth;
- const view=reflow?prior:resized&&drafting&&editorView(field);
- const followTail=view&&field.value.length&&field.selectionStart===field.value.length&&
-  view.y+view.height>=view.total-2;
- // A correction in the middle of a draft belongs to its own line.
- const row=view&&!followTail&&editLine(field,view);
- const followRow=row&&row.top>=view.y-2&&row.bottom<=view.y+view.height+2;
+ const field=document.activeElement,resized=height!==lastVisibleHeight;
+ const anchors=[];
+ for(const area of openEditors()){
+  if(!area)continue;
+  const previous=editorViews.get(area);
+  const rewrapped=previous&&(previous.width!==area.clientWidth||previous.height!==area.clientHeight);
+  // Keyboard-only changes still expose the old field before --vh is
+  // applied. Read its last swipe now, even if scroll has not fired.
+  // Rotation may already have rewrapped it: use the saved geometry then.
+  if(resized||!previous||rewrapped)anchors.push([area,rewrapped?previous:editorView(area)])
+ }
  lastVisibleHeight=height;
  r.setProperty('--vh',height+'px');r.setProperty('--vy',(vv?.offsetTop||0)+'px');
  if(v.writing&&$('.pickDock'))$('.pickDock').scrollTop=9999;
- if(followTail)field.scrollTop=field.scrollHeight;
- else if(followRow){
-  const row=editLine(field);
-  if(row&&row.top<field.scrollTop-1)field.scrollTop=Math.floor(row.top);
-  else if(row&&row.bottom>field.scrollTop+field.clientHeight+1)field.scrollTop=Math.ceil(row.bottom-field.clientHeight)
- }
- if(view)editorViews.set(field,editorView(field));
+ for(const [area,old] of anchors)fitEditor(area,old);
  if(s?.phase==='play'){readingCue();choiceRail()}
  // Some mobile keyboards shrink only the visual viewport. Keep the active
  // sheet field in view without resetting manually scrolled settings.
@@ -1162,6 +1321,8 @@ for(const event of ['transitionrun','animationstart']){
  stage.addEventListener(event,()=>{if(document.hidden||modal)syncCovers()},true)
 }
 document.addEventListener('visibilitychange',()=>{
+ if(document.hidden)coverEditors();
+ else if(v.writing||modal==='fork')viewport();
  syncCovers();
  if(document.hidden){
   clearHold();clearTimeout(clock);writer.pause(true);pauseMovies();
@@ -1169,8 +1330,10 @@ document.addEventListener('visibilitychange',()=>{
  }else{refresh();resumeMovie()}
 });
 let parkedScroll;
-window.addEventListener('pagehide',()=>{
- pauseMovies();parkedScroll=parkFlow();
+window.addEventListener('pagehide',e=>{
+ coverEditors();pauseMovies();parkedScroll=parkFlow();
+ if(lab||!e.persisted)editingAgain=null;
+ if(modal==='fork'&&guard($('#forkText')?.value))sheets.replaceChildren();
  if(lab){lab.reset();memory.clear();sheets.innerHTML=''}
  if($('#secret'))$('#secret').value='';
  apiKey='';if(busy){busy.abort();busy=null}
@@ -1178,17 +1341,24 @@ window.addEventListener('pagehide',()=>{
 window.addEventListener('pageshow',e=>{
  if(!e.persisted)return;
  if(lab){location.reload();return}
- dismiss();
+ // Leave the focused field, selection and scroll intact when this exact
+ // document was restored. Other menus can contain stale or sensitive data.
+ if(modal==='fork'&&$('#forkText')){
+  const button=sheets.querySelector('[data-a^="regenerate:"]');
+  if(button)button.firstChild.nodeValue=redoLabel();
+  syncCovers();refresh()
+ }else dismiss();
  // Finishing a scene and reading back do not need a key. Ask only when
  // the player actually chooses to reconnect or requests another response.
  if(!apiKey&&activeMode==='gemini'&&s?.phase==='play'){
   // Only the reader has the key-status control. Do not rebuild the
   // profile list, prologue or travel interlude just to refresh that HUD.
-  const picksOffset=parkedScroll?.choiceScroll??$('.choiceList')?.scrollTop;
+  const picksOffset=parkedScroll?.choiceScroll??choicePosition();
   const readOffset=parkedScroll?.readScroll??readingOffset();
   render();restoreChoiceScroll(picksOffset);
   restoreReadingScroll(readOffset)
  }
+ if(editingAgain)returnToEditor();
  parkedScroll=undefined;resumeMovie();
 });
 viewport();render();

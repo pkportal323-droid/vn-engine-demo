@@ -101,6 +101,7 @@ export function createWriter(onComplete){
     part.node.classList.toggle('inking',n>0)
    }
   }
+  if(s.grouped)s.el.classList.toggle('inking',s.pos>0&&!done());
   s.sync?.(s.text.slice(0,s.pos));
   s.root.classList.toggle('spelling',!done());
   const dock=s.root.querySelector('.pickDock');
@@ -133,7 +134,13 @@ export function createWriter(onComplete){
   // can paint it. Start a two-surface pause on the next available frame,
   // not in the callback that only scheduled the first surface to paint.
   if(s.landed!=null){s.start=now()-s.landed;s.landed=null}
-  let pos=positionAt(s.plan,t-s.start);
+  // A busy paint on a phone isn't an instruction to skip the line.
+  // Let ordinary frames follow the selected rate exactly. If one was
+  // missing for a while, advance by a short beat, not the whole gap.
+  const gap=t-s.start-s.presented;
+  if(!s.steady&&gap>140)s.start+=gap-Math.max(75,1000/s.rate);
+  s.presented=t-s.start;
+  let pos=positionAt(s.plan,s.presented);
   if(pos>s.pos&&outsidePaper(s)){reveal();return}
   // A dropped frame can span the end of the phone and the start of the
   // reply. Count the pause from the actual paint of that last character.
@@ -160,7 +167,11 @@ export function createWriter(onComplete){
   const pos=cps===0?text.length:same?old.pos:positionAt(plan,0);
   const elapsed=same&&old.rate===cps?Math.max(0,(paused?old.frozen:now())-old.start):plan.find(g=>g.end===pos)?.at||0;
   let offset=0;
-  const parts=nodes.map(node=>{
+  // Authored opening phrases share one unmodified clock and advance
+  // together. Split the ink, not the plan: even a split before a pause
+  // must keep the punctuation delay and the original cursor positions.
+  const grouped=nodes.length===1&&el.dataset.beats!==undefined;
+  const parts=(grouped?Array.from(el.children):nodes).map(node=>{
    const value=node.textContent;
    const part={node,value,offset};offset+=value.length;
    if(pos<offset){
@@ -176,7 +187,10 @@ export function createWriter(onComplete){
   const prose=gesture?new Map(plan.filter(g=>g.prose!==undefined).map(g=>[g.end,g.prose])):null;
   const landed=same&&old.rate===cps?old.landed:null;
   const paper=nodes.length===1?el.closest('.storyText'):null;
-  const t=now();current={el,root,parts,paper,sync,steady:!!gesture,token,plan,rests,landed,prose,text,pos,rate:cps,start:t-elapsed,frozen:t};
+  // A streamed turn may finish between two paints. A rebuilt copy of the
+  // same sentence still owes the reader the frames they did not see.
+  const presented=old?.plan===plan?old.presented:elapsed,t=now();
+  current={el,root,parts,paper,grouped,sync,steady:!!gesture,token,plan,rests,landed,prose,text,pos,rate:cps,start:t-elapsed,presented,frozen:t};
   paint(true);if(!paused&&!done())id=requestAnimationFrame(tick)
  }
  function pause(value){

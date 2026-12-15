@@ -4,6 +4,11 @@ const assets=new Map(),swaps=new WeakMap(),deferredCG=new WeakMap(),cgMotion=new
 let active=null,previous=null,previousEcho=false,animations=[],revision=0;
 let leadLoad=null,cgResize=null;
 const leadArt='./media/lead-stage.webp';
+const boothArt='./media/booth.webp';
+// One partner still and, only in Daisuke's demo, the dinner insert.
+// Video posters also serve as scenery and must stay on their own path.
+const stillArt=new Set([boothArt,...Object.values(stills).map(name=>'./media/'+name+'.webp')]);
+const preparedStills=new Map();
 const arrivalBudget=1050;
 const restoredActorBudget=1370;
 const reduced=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -47,7 +52,7 @@ export function waitForImage(load,remaining,video=null){
 // finite picture cues we actually paused; never start a manually paused
 // animation, another page's media, a spinner or an idle breathing loop.
 const offstage=new Set();
-const shotTargets='.openingStill,.openingArt,.openingUI .notice,.departingProfile,.arrivalWords,.travelTime,.travelTime canvas,.sceneArt,.direction,.curtain,.cgMedia,.cgMedia img,.cgMedia video,.portraitSlot';
+const shotTargets='.openingStill,.openingArt,.openingUI .notice,.departingProfile,.arrivalWords,.travelTime,.travelTime canvas,.sceneArt,.sceneBackground,.direction,.curtain,.cgMedia,.cgMedia img,.cgMedia video,.portraitSlot';
 function park(a){
  // The short push toward the morning phone sits *behind* an open
  // history sheet. Let that preparatory move finish there, rather than
@@ -90,10 +95,46 @@ function resumeShots(){
   }
   offstage.clear()
 }
+// A fresh <img> can make a second network request even if its URL was
+// just decoded. Retain at most two location images (bridge and bench);
+// the bench also serves as a fallback frame for the riverside clip.
+const scenery=new Map();
+function rememberScenery(url,img){
+ if(!destinations.has(url)&&url!=='./media/bench.webp')return;
+ if(scenery.size>=2){
+  const oldest=scenery.keys().next().value;
+  scenery.delete(oldest);assets.delete(oldest)
+ }
+ scenery.set(url,img)
+}
+// The same bench photograph is used both as scenery and as the still
+// beneath the movie. Move the decoded image between the two layers;
+// copying its URL can fail even after the first download succeeded.
+function movePicture(current,next){
+ if(next===current)return next;
+ swaps.delete(next);swaps.delete(current);
+ if(next.isConnected){
+  const empty=new Image();
+  empty.className=next.className;empty.alt='';empty.hidden=next.hidden;
+  next.replaceWith(empty)
+ }
+ next.className=current.className;next.alt=current.alt;next.hidden=current.hidden;
+ next.style.objectPosition='';
+ current.replaceWith(next);return next
+}
+function putScenery(current,url){
+ if(!current.classList.contains('sceneBackground'))return;
+ const next=scenery.get(url);
+ if(!next||next.isConnected&&next!==current&&!next.classList.contains('cgStill'))return;
+ return movePicture(current,next)
+}
 function preload(url){
  if(!assets.has(url)){
   const img=new Image();
-  img.src=url;
+  // An authored fade can outlast the download. Don't ask the network
+  // for the same image again when the curtain opens.
+  if(stillArt.has(url))preparedStills.set(url,img);
+  rememberScenery(url,img);img.src=url;
   const decode=img.decode().then(()=>{
    if(destinations.has(url)){
     // A privacy setting or a low-memory device can deny a canvas. The
@@ -103,6 +144,8 @@ function preload(url){
    return true
   },()=>{
    if(assets.get(url)===decode)assets.delete(url);
+   if(scenery.get(url)===img)scenery.delete(url);
+   if(preparedStills.get(url)===img)preparedStills.delete(url);
    return false
   });
   assets.set(url,decode)
@@ -148,11 +191,28 @@ function loadLead(retry=false){
  load.promise=img.decode().then(()=>{load.decoded=true;return true},()=>{load.failed=true;return false});
  return load.promise
 }
+// Keep only the incoming partner's detached first portrait (and Go's
+// return smile). A second request can fail even after warm-up succeeded.
+// Hand the actual node over once and never cache the surrounding reader.
+const waitingPortraits=new Map();
+function preparePortraits(c){
+ const wanted=[partner(c)];
+ if(c.id==='go')wanted.push(compactFace('smile'));
+ for(const url of waitingPortraits.keys())if(!wanted.includes(url))waitingPortraits.delete(url);
+ for(const url of wanted){
+  if(waitingPortraits.has(url))continue;
+  const img=new Image();waitingPortraits.set(url,img);img.src=url;
+  img.decode().catch(()=>{if(waitingPortraits.get(url)===img)waitingPortraits.delete(url)})
+ }
+}
+function takePortrait(url){
+ const img=waitingPortraits.get(url);waitingPortraits.delete(url);
+ if(img&&!img.parentNode&&(!img.complete||img.naturalWidth))return img
+}
 export function prepare(id){
  const c=byId[id];if(!c)return;
- loadLead(!!leadLoad?.failed);
- for(const url of [locationArt(c),partner(c)])preload(url);
- if(id==='go'){preload('./media/bench.webp');preload(compactFace('smile'))}
+ loadLead(!!leadLoad?.failed);preload(locationArt(c));preparePortraits(c);
+ if(id==='go')preload('./media/bench.webp')
 }
 function swap(img,url,fallback='',opaque=false){
  if(img.getAttribute('src')===url&&img.complete&&img.naturalWidth){
@@ -163,13 +223,21 @@ function swap(img,url,fallback='',opaque=false){
   // Match the old keyed image replacement while already under a curtain.
   // Changing src on the old node can still paint its previous decoded bitmap.
   swaps.delete(img);
-  const next=img.cloneNode(false);next.removeAttribute('src');
+  const warm=putScenery(img,url);if(warm)return warm;
+  // Cloning a loaded image can request its old src synchronously,
+  // even if the very next line removes it. Copy only non-source state.
+  const next=new Image();
+  for(const {name,value}of img.attributes)if(name!=='src'&&name!=='srcset')next.setAttribute(name,value);
   img.replaceWith(next);next.src=url;return next
  }
  if(swaps.get(img)?.url===url)return img;
  const ticket={url};swaps.set(img,ticket);
  const current=()=>img.isConnected&&swaps.get(img)===ticket;
- const apply=src=>{if(current()&&img.getAttribute('src')!==src)img.src=src};
+ const apply=src=>{
+  if(!current()||img.getAttribute('src')===src)return;
+  if(src===url&&putScenery(img,src))return;
+  img.src=src
+ };
  const attempt=async second=>{
   if(!current())return;
   if(await preload(url)){
@@ -187,10 +255,13 @@ function swap(img,url,fallback='',opaque=false){
 // The deadline belongs to the line, not the network. A late face is
 // available for the next compatible line but never interrupts this one.
 function loadFace(slot,current,url,ahead=false,retry=false){
- const img=new Image();img.className=current.className;img.alt='';
- if(ahead)img.fetchPriority='low';
+ // A smile prepared for a reunion can also be the next line in
+ // a first visit. Its decode still obeys the usual per-line deadline.
+ const warm=takePortrait(url),img=warm||new Image();
+ img.className=current.className;img.alt='';
+ if(ahead&&!warm)img.fetchPriority='low';
  const face={url,img,decoded:false,missed:false};
- faces.set(slot,face);img.src=url;
+ faces.set(slot,face);if(!warm)img.src=url;
  face.ready=img.decode().then(()=>face.decoded=true,()=>{
   // A speculative miss must not prevent a normal request on its page.
   if(ahead&&!retry&&faces.get(slot)===face){
@@ -260,13 +331,16 @@ function reel(slot,key,rate){
   video.className='reel background';video.autoplay=canPlayMovie();video.loop=true;
   video.muted=true;video.defaultMuted=true;video.volume=0;video.playsInline=true;video.controls=false;
   video.setAttribute('aria-hidden','true');video.disablePictureInPicture=true;
-  video.poster='./media/'+file.poster+'.webp';
+  // The still below this layer is already the poster. Keep it visible
+  // until a decoded movie frame exists, including when playback is denied.
+  video.style.opacity='0';
+  video.addEventListener('loadeddata',()=>{video.style.opacity=''},{once:true});
   for(const [ext,type] of [['mp4','video/mp4'],['webm','video/webm']]){
    const source=document.createElement('source');source.src='./media/'+file.base+'.'+ext;source.type=type;video.appendChild(source)
   }
   slot.appendChild(video);
   video.addEventListener('error',()=>{video.hidden=true});
-  video.addEventListener('playing',()=>{video.hidden=false});
+  video.addEventListener('playing',()=>{video.hidden=false;video.style.opacity=''});
   if(canPlayMovie())video.play().catch(()=>{video.hidden=true})
  }
  const value=Number.isFinite(rate)?Math.max(.25,Math.min(rate,3)):1;
@@ -438,7 +512,13 @@ function runFX(container,p,paintArt,old,leavingCG,backdropChanged){
 export function leave(){
  stopping();
  cgResize?.disconnect();cgResize=null;
- pauseMovies();leadLoad?.img.remove();active=null;previous=null;previousEcho=false
+ preparedStills.clear();
+ for(const url of stillArt)assets.delete(url);
+ // Detach the reusable picture before the old reader (and its prose)
+ // goes away, so the small scenery cache cannot retain an entire screen.
+ pauseMovies();active?.querySelector('.sceneBackground')?.remove();
+ for(const img of scenery.values())if(active?.contains(img))img.remove();
+ leadLoad?.img.remove();active=null;previous=null;previousEcho=false
 }
 function priorPortrait(s,c,otherwise){
  for(let i=s.scene.cursor-1;i>=0;i--){
@@ -539,12 +619,24 @@ export function paint(stage,s,v,html){
   // Consecutive lines can reuse the visible, decoded face. In a cold
   // cache, preloading this same bitmap would request it a second time.
   if(shown==='other'&&!waitingActor&&!newFace&&other.getAttribute('src')!==subject)preload(subject);
-  if(poster)preload('./media/'+poster+'.webp');
-  if(id==='dai'&&s.scene.actions.includes('一緒に店まで歩く'))preload('./media/booth.webp');
-  let faceReadiness=null;
+  const posterURL=poster?'./media/'+poster+'.webp':'';
+  if(posterURL)preload(posterURL);
+  if(id==='dai'&&s.scene.actions.includes('一緒に店まで歩く'))preload(boothArt);
+  let faceReadiness=null,restoreActor=null,restoreCG=null;
   const switchImage=(animate,opaque=false)=>{
    const expected=[];
    const decode=img=>img.decode().then(()=>true,()=>false);
+   // Retry a failed speculative request once inside its original
+   // entrance window. WebKit can reject a retry before the original
+   // error event. Don't restart a slow download or interrupt a line.
+   const preparedImage=(img,url,eligible)=>decode(img).then(ok=>{
+    if(ok||!eligible?.()||!img.complete||img.naturalWidth)return ok;
+    return new Promise(resolve=>requestAnimationFrame(resolve)).then(()=>{
+     if(!eligible())return false;
+     img.dataset.retried=url;img.removeAttribute('src');img.src=url;
+     return decode(img)
+    })
+   });
    const place=(img,url,fallback='',needed=true)=>{
     const next=swap(img,url,fallback,opaque);
     if(opaque&&needed)expected.push(decode(next))
@@ -557,7 +649,10 @@ export function paint(stage,s,v,html){
    // The scenery remains behind a CG, so CG entrances/decode delays cannot
    // flash a bare stage. It is separately masked while black or full-screen.
    bg.hidden=!!(p.black||p.fullscreen||keepFallback);
-   if(!p.black&&!p.fullscreen)place(bg,backdrop,'./media/bridge.webp',!cg&&!keepFallback);
+   // While the bench is on the CG layer, leave the previous scenery
+   // underneath. The exit cut moves it back before revealing the actor.
+   if(!p.black&&!p.fullscreen&&(!clip||posterURL!==backdrop))
+    place(bg,backdrop,'./media/bridge.webp',!cg&&!keepFallback);
    slot.hidden=!shown||waitingActor;slot.dataset.role=waitingActor?'':shown;
    lead.hidden=shown!=='lead'||waitingActor;lead.className='standingLead face-'+expression;
    other.hidden=shown!=='other'||waitingActor;
@@ -570,18 +665,40 @@ export function paint(stage,s,v,html){
     // A restored scene does not have a preceding walk or establishing
     // panel to prefetch its actor. Allow a little decoding time beyond
     // the backdrop, but don't hold an unusable request indefinitely.
+    const show=()=>{
+     delete node.dataset.deferred;delete node.dataset.retried;
+     node.hidden=false;slot.hidden=false;slot.dataset.role=shown;art.dataset.layout=shown+'-only'
+    };
     return waitForImage(load,oldShot?620:restoredActorBudget).then(ok=>{
      if(!current(node))return;
-     if(!ok){node.dataset.deferred=key;return}
-     delete node.dataset.deferred;delete node.dataset.retried;
-     node.hidden=false;slot.hidden=false;slot.dataset.role=shown;art.dataset.layout=shown+'-only';
+     if(!ok){
+      node.dataset.deferred=key;
+      // A fresh restore has no preceding shot to load its speaker. An
+      // already requested portrait may still finish in the silent beat.
+      // Remember only readiness; never reveal from the async callback.
+      if(!oldShot&&!scriptedCut){
+       let decoded=false;
+       load.then(ready=>{decoded=ready},()=>{});
+       restoreActor=()=>{
+        if(!decoded||!current(node)||node.dataset.deferred!==key)return false;
+        show();return true
+       }
+      }
+      return
+     }
+     show();
      if(animate&&oldRole!==shown)return animate(slot,{opacity:0},{opacity:1},160).finished.catch(()=>{})
     })
    }
    if(enteringOther){
     const src=other.dataset.deferred===subject&&other.naturalWidth?other.getAttribute('src'):subject;
-    const img=swap(other,src,'',true);
-    const load=decode(img).then(ok=>{
+    const prepared=takePortrait(src);
+    const img=prepared||swap(other,src,'',true);
+    if(prepared){
+     swaps.delete(other);img.alt='';img.className=other.className;img.hidden=true;
+     other.replaceWith(img)
+    }
+    const load=preparedImage(img,src,prepared&&(()=>current(img)&&!img.dataset.deferred)).then(ok=>{
      const fallback=partner(c);
      if(ok||!current(img)||fallback===subject)return ok;
      img.src=fallback;return decode(img)
@@ -612,24 +729,51 @@ export function paint(stage,s,v,html){
     outgoing=medium;outgoing.classList.add('outgoing');
     now=addCGFrame(cgViewport)
    }
-   // A delayed CG stays behind the usable backdrop. Only a new page
-   // may turn a successfully decoded late asset into a visible cut.
+   // A delayed CG stays behind the usable backdrop. A frame that did
+   // not make its own pre-text beat waits for the next compatible page.
    now.style.opacity=keepCG?'0':'1';
    if(keepCG)deferredCG.set(now,page);else deferredCG.delete(now);
    now.dataset.focus=focus;now.dataset.focusAsset=cg;
    let still=now.querySelector('.cgStill');
-   if(poster)still=swap(still,'./media/'+poster+'.webp','',opaque||oldCG!==cg);
+   const incoming=clip?scenery.get(posterURL):preparedStills.get(posterURL);
+   const onStage=incoming===bg&&!bg.hidden&&bg.complete&&bg.naturalWidth>0;
+   if(incoming&&(!incoming.isConnected||incoming===still||incoming===bg))
+    still=movePicture(still,incoming);
+   else if(posterURL)still=swap(still,posterURL,'',opaque||oldCG!==cg);
    reel(now,clip,p.rate);
    const {anchor,pictures:framed}=paintCGCamera(now);
    if(cg&&(oldCG!==cg||recoverCG)){
     const token=revision,video=now.querySelector('video'),delay=opaque?450:650;
-    now.style.opacity='0';
+    if(!onStage)now.style.opacity='0';
     const release=()=>discardCG(outgoing);
-    return waitForImage(decode(still),delay,video).then(ok=>{
+    const image=onStage?Promise.resolve(true):incoming===still?preparedImage(still,posterURL,()=>current(still)&&!deferredCG.has(now)):decode(still);
+    const show=()=>{
+     if(still.naturalWidth){
+      if(stillArt.has(posterURL))preparedStills.set(posterURL,still);
+      else if(clip&&!scenery.has(posterURL))rememberScenery(posterURL,still);
+      assets.set(posterURL,Promise.resolve(true))
+     }
+     deferredCG.delete(now);now.style.opacity='1';resumeMovie()
+    };
+    return waitForImage(image,delay,video).then(ok=>{
      if(!now.isConnected||token!==revision){release();return}
-     if(!ok){deferredCG.set(now,page);video?.pause();release();return}
-     deferredCG.delete(now);now.style.opacity='1';resumeMovie();
-     if(!animate){release();return}
+     if(!ok){
+      deferredCG.set(now,page);video?.pause();release();
+      // A poster can finish between the short CG dissolve budget and
+      // the start of the line. Do not reload it or pop it into a sentence.
+      if(!scriptedCut){
+       let decoded=false;
+       image.then(ready=>{decoded=ready});
+       restoreCG=()=>{
+        if(!now.isConnected||token!==revision||deferredCG.get(now)!==page||
+          !decoded&&!paintedMovie(video))return;
+        show();return now
+       }
+      }
+      return
+     }
+     show();
+     if(!animate||onStage){release();return}
      return animate(now,{opacity:0},{opacity:1},500).finished.then(release,release)
     })
    }
@@ -661,7 +805,7 @@ export function paint(stage,s,v,html){
   // glyph follow that fade, without adding the longer establishing beat.
   const handoff=shown&&oldRole&&!waitingActor&&shown!==oldRole&&!echo&&!p.fx?.length&&!reduced();
   if(cut||scriptedCut){
-   const asset=poster?'./media/'+poster+'.webp':p.black||p.fullscreen?'':backdrop;
+   const asset=posterURL||(p.black||p.fullscreen?'':backdrop);
    const picture=asset?waitForImage(preload(asset),arrivalBudget):null;
    // Await the curtain and any already-started dissolve. Only asset loading
    // is bounded; an authored visual transition still gets to finish first.
@@ -674,7 +818,8 @@ export function paint(stage,s,v,html){
       await waitForImage(image.decode(),175)
      }
      // If the connection is stalled, settle on the soft backdrop. A later
-     // successful decode is staged on the next page, never mid-sentence.
+     // successful decode can still land in the quiet beat. After the
+     // reader starts, stage it on the next page, never mid-sentence.
      if(!bgReady(image)&&token===revision&&art.isConnected){
       image.hidden=true;art.dataset.deferredBackdrop=backdrop;art.classList.add('backdropFallback')
      }
@@ -682,7 +827,34 @@ export function paint(stage,s,v,html){
     const moving=art.querySelector('.cgMedia:not(.outgoing)')?.getAnimations()||[];
     return Promise.allSettled(moving.map(animation=>animation.finished))
    });
-   ready={settled,reframeOnly:false}
+   // This callback is polled only while the current page is visible,
+   // uncovered and still waiting for its first glyph. Do not reserve a
+   // second network timeout, or interrupt an authored CG/black transition.
+   const refreshPicture=!p.black&&!p.fullscreen&&(!keepFallback||cg)?()=>{
+    if(token!==revision||!art.isConnected)return false;
+    let changed=false;
+    const reveal=layer=>{
+     changed=true;
+     if(reduced())return;
+     const a=layer.animate([{opacity:0},{opacity:1}],{duration:135,easing:'ease-out'});
+     animations.push(a);park(a)
+    };
+    if(cg){
+     const frame=restoreCG?.();
+     if(frame){restoreCG=null;reveal(frame)}
+     return changed
+    }
+    if(art.dataset.deferredBackdrop===backdrop){
+     const current=art.querySelector('.sceneBackground');
+     if(bgReady(current)){
+      delete art.dataset.deferredBackdrop;current.hidden=false;
+      art.classList.remove('backdropFallback');reveal(current)
+     }
+    }
+    if(restoreActor?.()){restoreActor=null;reveal(slot)}
+    return changed
+   }:null;
+   ready={settled,reframeOnly:false,refreshPicture}
   }else if(reframed||incomingActor||warmLead)ready={settled:effectsDone,reframeOnly:true};
   // A same-speaker picture may gate the very first glyph, but a
   // non-cut authored cue keeps its established text and tap behavior.
