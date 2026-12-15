@@ -1,4 +1,4 @@
-import {waitForImage} from './stage.js?v=141';
+import {waitForImage} from './stage.js?v=159';
 import {commonIntro,morning} from './story.js?v=48';
 export const legacyIntro=commonIntro;
 // A saved step from the original three-page opening keeps its original meaning.

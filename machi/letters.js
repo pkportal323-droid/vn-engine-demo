@@ -113,6 +113,18 @@ export function createWriter(onComplete){
    }
   }
  }
+ // A short window may hold only the first few lines. Once the next
+ // glyph would be typing out of sight, finish the unseen tail and show
+ // the normal reading cue. The reader still scrolls or taps to see it;
+ // don't pull the paragraph away or advance to a new one.
+ function outsidePaper(s){
+  const paper=s.paper,head=s.parts[0].shown;
+  if(!paper||!head?.length||!paper.clientHeight||paper.scrollHeight<=paper.clientHeight+5)return false;
+  const range=s.lastLine??=document.createRange();
+  range.selectNodeContents(head);
+  const lines=range.getClientRects(),last=lines[lines.length-1],box=paper.getBoundingClientRect();
+  return last?.height>0&&(last.top>=box.bottom||last.bottom<=box.top)
+ }
  function tick(t){
   id=0;if(paused||!current||done())return;
   const s=current;
@@ -122,6 +134,7 @@ export function createWriter(onComplete){
   // not in the callback that only scheduled the first surface to paint.
   if(s.landed!=null){s.start=now()-s.landed;s.landed=null}
   let pos=positionAt(s.plan,t-s.start);
+  if(pos>s.pos&&outsidePaper(s)){reveal();return}
   // A dropped frame can span the end of the phone and the start of the
   // reply. Count the pause from the actual paint of that last character.
   const stopAt=s.rests.find(g=>g.end>s.pos&&g.end<=pos);
@@ -162,7 +175,8 @@ export function createWriter(onComplete){
   const rests=nodes.length>1?plan.filter(g=>g.rest):[];
   const prose=gesture?new Map(plan.filter(g=>g.prose!==undefined).map(g=>[g.end,g.prose])):null;
   const landed=same&&old.rate===cps?old.landed:null;
-  const t=now();current={el,root,parts,sync,steady:!!gesture,token,plan,rests,landed,prose,text,pos,rate:cps,start:t-elapsed,frozen:t};
+  const paper=nodes.length===1?el.closest('.storyText'):null;
+  const t=now();current={el,root,parts,paper,sync,steady:!!gesture,token,plan,rests,landed,prose,text,pos,rate:cps,start:t-elapsed,frozen:t};
   paint(true);if(!paused&&!done())id=requestAnimationFrame(tick)
  }
  function pause(value){

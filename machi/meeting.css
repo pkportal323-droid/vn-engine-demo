@@ -68,6 +68,19 @@
 .cgViewport .cgStill{z-index:0}
 .cgViewport .reel{z-index:1;transition:none}
 
+/* On a dark page the name and reader cue sit outside the lines, just
+   as they do on the dialogue card. Give them space before the next tap,
+   without changing the paragraph width or the choice hit areas. */
+.fullText:has(>.speakerTag){padding-top:17px}
+.fullText:not(.hasPick){
+ top:max(15%,calc(var(--top) + 47px))
+}
+.fullText:not(.hasPick):has(>.speakerTag){
+ top:max(15%,calc(var(--top) + 64px));
+ height:min(calc(49% + 17px),calc(100% - var(--top) - var(--bottom) - 86px))
+}
+.fullText .lineEnd{display:grid;top:calc(100% + 2px);bottom:auto}
+.fullText.hasPick .lineEnd{top:100%}
 /* A final full-screen paragraph and its choices share the available height. */
 .fullPage .sceneUI:has(>.fullText+.pickDock:not(.writing)){
  display:flex;flex-direction:column;gap:12px;
@@ -143,6 +156,9 @@
 .openingUI .introBio [data-trial]:empty::after{
  content:"";display:inline-block;width:2px;height:1em;vertical-align:-.13em;background:#bb1644
 }
+/* The temporary ink span disappears when its final character lands.
+   Let the lasting paragraph receive both ends of a tap in WebKit. */
+[data-letters]>span[aria-hidden=true]{pointer-events:none}
 .openingUI .notice{animation:none}
 .openingView.awaitPhone .notice{visibility:hidden}
 .encounterView.sceneBeat :is(.storyWindow,.pickDock,.tinyModel),
@@ -154,7 +170,7 @@
  -webkit-mask-image:linear-gradient(#000 calc(100% - 15px),transparent);
  mask-image:linear-gradient(#000 calc(100% - 15px),transparent)
 }
-.storyWindow.moreText:not(.fullText) .lineEnd:empty::after{
+.storyWindow.moreText .lineEnd:empty::after{
  content:"";display:block;width:7px;height:7px;margin:0 4px 3px;
  border:solid var(--tone,#a8bedc);border-width:0 1.5px 1.5px 0;transform:rotate(45deg)
 }
@@ -268,3 +284,6 @@
 @container (min-height:205px) and (max-height:245px){
  .pickDock.writing .compose textarea{height:3.1em}
 }
+
+/* A saved free-form action may be one long unbroken word. */
+.profileBody .returnClip{overflow-wrap:anywhere}

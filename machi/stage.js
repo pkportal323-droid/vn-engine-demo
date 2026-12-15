@@ -186,14 +186,16 @@ function swap(img,url,fallback='',opaque=false){
 // Hold the last visible face while the exact replacement image decodes.
 // The deadline belongs to the line, not the network. A late face is
 // available for the next compatible line but never interrupts this one.
-function loadFace(slot,current,url,ahead=false){
+function loadFace(slot,current,url,ahead=false,retry=false){
  const img=new Image();img.className=current.className;img.alt='';
  if(ahead)img.fetchPriority='low';
  const face={url,img,decoded:false,missed:false};
  faces.set(slot,face);img.src=url;
  face.ready=img.decode().then(()=>face.decoded=true,()=>{
   // A speculative miss must not prevent a normal request on its page.
-  if(ahead&&faces.get(slot)===face)faces.delete(slot);
+  if(ahead&&!retry&&faces.get(slot)===face){
+   if(face.requested)face.retryable=true;else faces.delete(slot)
+  }
   return false
  });
  return face
@@ -207,22 +209,44 @@ export function prepareNextFace(scene){
  if(previous!==p||!next||next.hidden||next.black||next.fullscreen||next.cg||next.shot||next.site!==p.site)return;
  if(portraitOf(byId.go,next,'other')!=='other'||next.fx?.some?.(f=>f?.name==='fade_to_black'||f?.name==='fade_from_black'))return;
  const slot=active.querySelector('.portraitSlot');
- if(!slot||slot.hidden||slot.dataset.role!=='other'||faces.has(slot))return;
+ if(!slot||slot.hidden||slot.dataset.role!=='other')return;
  const picture=slot.querySelector('.standingOther'),target=compactFace(next.emotion);
- if(picture?.naturalWidth&&!picture.hidden&&picture.getAttribute('src')===compactFace(p.emotion)&&target!==compactFace(p.emotion))
-  loadFace(slot,picture,target,true)
+ if(!picture?.naturalWidth||picture.hidden||picture.getAttribute('src')===target)return;
+ const current=compactFace(p.emotion),pending=faces.get(slot);
+ // A held face is final for this line once reading starts. Only then can
+ // another expression take its place in the one-slot preparation queue.
+ if(pending ? !pending.landed||pending.url!==current : picture.getAttribute('src')!==current)return;
+ // Retry only a failed speculative request consumed by this line. Reuse
+ // one that is still in flight; never retry an unsuccessful second fetch.
+ const retry=target===current;
+ if(!retry||pending?.retryable)loadFace(slot,picture,target,true,retry)
 }
 function changeFace(slot,current,url,cycle){
  const pending=faces.get(slot);
  const face=pending?.url===url?pending:loadFace(slot,current,url);
+ face.requested=true;
  if(!face.decoded)face.img.fetchPriority='auto';
  swaps.delete(current);
- return waitForImage(face.ready,165).then(ok=>{
-  if(!ok){face.missed=true;return}
-  if(revision===cycle&&current.isConnected&&faces.get(slot)===face){
-   current.replaceWith(face.img);faces.delete(slot)
+ // Keep the existing deadline. A delayed *paint* can still make the image
+ // available before the first glyph. The one extra check belongs to that
+ // frame, not to a network callback which could fire mid-sentence.
+ function present(){
+  if(!face.decoded||revision!==cycle||!current.isConnected||faces.get(slot)!==face)return false;
+  current.replaceWith(face.img);faces.delete(slot);return true
+ }
+ const settled=waitForImage(face.ready,165).then(ok=>{
+  if(ok)present();else face.missed=true
+ });
+ function finish(scene){
+  if(!present()&&faces.get(slot)===face){
+   face.landed=true;
+   if(!face.retryable)face.ready.then(ok=>{
+    if(!ok&&face.retryable&&revision===cycle&&faces.get(slot)===face)prepareNextFace(scene)
+   })
   }
- })
+  prepareNextFace(scene)
+ }
+ return {settled,finish}
 }
 const canPlayMovie=()=>!document.hidden&&!active?.closest('[inert]');
 function reel(slot,key,rate){
@@ -424,6 +448,23 @@ function priorPortrait(s,c,otherwise){
  }
  return otherwise
 }
+// The last packet adds controls; it doesn't replace the line being read.
+// Preserve both real input targets from pointerdown to click. Replacing them
+// can drop the click entirely or turn a reveal into an accidental advance.
+function finishStreamUI(ui,html){
+ const fresh=document.createElement('template');fresh.innerHTML=html;
+ const content=fresh.content,picks=content.querySelector('.pickDock');
+ ui.querySelector('.top').replaceWith(content.querySelector('.top'));
+ ui.querySelector('.lineEnd').replaceWith(content.querySelector('.lineEnd'));
+ if(!picks)return;
+ const paper=ui.querySelector('.storyWindow'),surface=ui.querySelector('.touchNext');
+ paper.removeAttribute('data-advance');paper.classList.add('hasPick');
+ picks.inert=ui.parentElement.classList.contains('spelling');
+ if(picks.inert){
+  surface.classList.add('typingPad');surface.setAttribute('aria-label','この文を最後まで表示')
+ }else surface.remove();
+ paper.after(picks)
+}
 export function paint(stage,s,v,html){
  const id=s.scene.id,p=s.scene.pages[s.scene.cursor],c=byId[id],echo=!!v.echo;
  if(!active?.isConnected||active.dataset.id!==id){
@@ -445,6 +486,11 @@ export function paint(stage,s,v,html){
  }
  active.classList.toggle('noUI',!!v.hidden);
  const art=active.querySelector('.sceneArt'),ui=active.querySelector('.sceneUI');let ready=null;
+ const samePage=previous===p&&previousEcho===echo;
+ if(samePage&&!echo&&!v.pending&&!v.writing&&ui.querySelector('.inlineWait')){
+  finishStreamUI(ui,html);return null
+ }
+ const keepFrame=samePage&&active.classList.contains('sceneBeat')&&ui.querySelector('.storyWindow.sameVoice');
  if(previous!==p||previousEcho!==echo){
   const slot=art.querySelector('.portraitSlot'),lead=slot.querySelector('.standingLead'),other=slot.querySelector('.standingOther');
   const bg=art.querySelector('.sceneBackground'),cgViewport=art.querySelector('.cgViewport');
@@ -485,10 +531,14 @@ export function paint(stage,s,v,html){
   const incomingActor=enteringOther||enteringLead,waitingActor=incomingActor||deferredOther||deferredLead;
   const newFace=shown==='other'&&oldRole==='other'&&other.naturalWidth&&other.getAttribute('src')!==subject;
   const candidate=faces.get(slot);
-  const awaitFace=newFace&&(candidate?.url!==subject||!candidate.missed||candidate.decoded);
+  // A tap may arrive before a failed preload can be rearmed for this line.
+  if(candidate?.retryable)faces.delete(slot);
+  const awaitFace=newFace&&(candidate?.retryable||candidate?.url!==subject||!candidate.missed||candidate.decoded);
   if(!newFace)faces.delete(slot);
   if(!p.black&&!p.fullscreen)preload(backdrop);
-  if(shown==='other'&&!waitingActor&&!newFace)preload(subject);
+  // Consecutive lines can reuse the visible, decoded face. In a cold
+  // cache, preloading this same bitmap would request it a second time.
+  if(shown==='other'&&!waitingActor&&!newFace&&other.getAttribute('src')!==subject)preload(subject);
   if(poster)preload('./media/'+poster+'.webp');
   if(id==='dai'&&s.scene.actions.includes('一緒に店まで歩く'))preload('./media/booth.webp');
   let faceReadiness=null;
@@ -544,7 +594,10 @@ export function paint(stage,s,v,html){
     // Retry a failed request once in the background; don't restart a stall.
     swap(other,subject,'',true).dataset.retried=subject
    }else if(newFace&&!opaque){
-    if(awaitFace)actorReady=faceReadiness=changeFace(slot,other,subject,token)
+    if(awaitFace){
+     faceReadiness=changeFace(slot,other,subject,token);
+     actorReady=faceReadiness.settled
+    }
    }else if(!other.hidden){faces.delete(slot);place(other,subject,partner(c))}
    cgViewport.hidden=!cg;
    cgViewport.querySelectorAll('.outgoing').forEach(discardCG);
@@ -634,7 +687,8 @@ export function paint(stage,s,v,html){
   // A same-speaker picture may gate the very first glyph, but a
   // non-cut authored cue keeps its established text and tap behavior.
   else if(faceReadiness||handoff)ready={
-   settled:faceReadiness||effectsDone,faceOnly:true,
+   settled:faceReadiness?.settled||effectsDone,faceOnly:true,
+   beforeRead:faceReadiness&&(()=>faceReadiness.finish(page.scene)),
    sameVoice:!!faceReadiness&&!echo&&!previousEcho&&p.speaker&&
     previous?.speaker===p.speaker&&previous.kind===p.kind&&previous.to===p.to
   };
@@ -645,6 +699,6 @@ export function paint(stage,s,v,html){
   previous=p;previousEcho=echo
  }
  ui.innerHTML=html;
- if(ready?.sameVoice)ui.querySelector('.storyWindow')?.classList.add('sameVoice');
+ if(ready?.sameVoice||keepFrame)ui.querySelector('.storyWindow')?.classList.add('sameVoice');
  return ready;
 }

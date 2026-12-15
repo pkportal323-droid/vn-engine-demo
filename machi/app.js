@@ -1,10 +1,10 @@
-import {frame,trialLine,erasedDrafts,prepareOpening,setOpeningArt} from './opening.js?v=141';
-import {createWriter,paceFrom} from './letters.js?v=127';
+import {frame,trialLine,erasedDrafts,prepareOpening,setOpeningArt} from './opening.js?v=159';
+import {createWriter,paceFrom} from './letters.js?v=142';
 import {defaultActions,savedVisual} from './scene.js?v=48';
-import {paint,leave,prepare,prepareNextFace,showPassage,resumeMovie,pauseMovies,stageBusy,syncShotVisibility} from './stage.js?v=141';
+import {paint,leave,prepare,prepareNextFace,showPassage,resumeMovie,pauseMovies,stageBusy,syncShotVisibility} from './stage.js?v=159';
 import {byId,tags,newStory,addLog,begin,enterEncounter,advanceDay,bookTurn,demoTurn,makePayload,SceneReader,draftLike,rewind,syncTurn,upgradeLog,cast} from './story.js?v=48';
 import {defaults,labelFor,allowedModel,pacificDay,fetchModels,generate} from './gemini.js?v=23';
-import {esc,icon,btn,cta,line,storyLog,title,narrative,hub,profile,promise,play,refreshTags,recoverGoCard} from './ui.js?v=141';
+import {esc,icon,btn,cta,line,storyLog,title,narrative,hub,profile,promise,play,refreshTags,recoverGoCard} from './ui.js?v=161';
 
 const $=sel=>document.querySelector(sel);
 const stage=$('#stage'),sheets=$('#sheets'),note=$('#toast');
@@ -87,7 +87,7 @@ async function finishDissolve(layer,current,show){
 function clearSceneTurn(){
  sceneTurn?.panel.classList.remove('sceneBeat','awaitPhone');sceneTurn=null
 }
-function followPicture(panel,ready,ms,notify=false){
+function followPicture(panel,ready,ms,notify=false,beforeRead=null){
  clearSceneTurn();const beat=sceneTurn={panel};panel.classList.add('sceneBeat');
  writer.pause(true);
  const current=()=>sceneTurn===beat&&panel.isConnected;
@@ -106,7 +106,7 @@ function followPicture(panel,ready,ms,notify=false){
   })
  }
  settled.then(()=>visibleBeat(ms,current,()=>!modal)).then(ok=>{
-  if(ok&&current()){clearSceneTurn();refresh()}
+  if(ok&&current()){beforeRead?.();clearSceneTurn();refresh()}
  })
 }
 let pace=paceFrom(initial.pace,initial.pace===undefined&&reducedMotion.matches);
@@ -139,11 +139,30 @@ function refresh(){
  const paused=!!(busy||modal||document.hidden||v.hidden||arrivalBusy()||sceneSettling());
  writer.pause(paused);
  if(paused||!writer.done())return;
- if(s?.phase==='play'){readingCue();choiceRail()}
+ if(s?.phase==='play'){stage.querySelector('.typingPad')?.remove();readingCue();choiceRail()}
  if(s?.phase==='promise')clock=setTimeout(arrive,pace?2450:3300);
  if(auto&&['intro','morning'].includes(s?.phase))clock=setTimeout(next,2150+Math.min(frame(s).copy.length*25,1600));
 }
 let renderedReading=null;
+// A portrait shared by the list and its profile is already on the screen.
+// Keep that exact bitmap for this navigation only. A failed or still loading
+// image stays on the ordinary retry path; nothing is cached in saves.
+function renderHub(view){
+ const selector='.portrait img[src]';
+ const visible=new Map();
+ for(const img of stage.querySelectorAll('.app '+selector)){
+  if(!img.hidden&&img.complete&&img.naturalWidth)visible.set(img.getAttribute('src'),img)
+ }
+ if(!visible.size){stage.innerHTML=view;return}
+ const fresh=document.createElement('template'),moves=[];fresh.innerHTML=view;
+ for(const target of fresh.content.querySelectorAll(selector)){
+  const src=target.getAttribute('src'),picture=visible.get(src);
+  if(!picture||picture.className!==target.className)continue;
+  visible.delete(src);target.removeAttribute('src');moves.push([target,picture])
+ }
+ stage.replaceChildren(fresh.content);
+ for(const [target,picture] of moves)target.replaceWith(picture)
+}
 function render({alreadyRead=false}={}){
  rememberCursor();
  const keepArtKey=v.hidden&&document.activeElement?.matches('.encounterView .restoreUI:focus-visible');
@@ -161,10 +180,16 @@ function render({alreadyRead=false}={}){
   const picture=paint(stage,s,v,view);
   if(picture){
    const reduce=reducedMotion.matches,beat=picture.faceOnly?0:picture.reframeOnly?(reduce?185:245):(reduce?385:660);
-   followPicture(stage.firstElementChild,picture.settled,beat)
+   followPicture(stage.firstElementChild,picture.settled,beat,false,picture.beforeRead)
   }
   if(v.writing)restoreCursor();
   writer.bind(stage.firstElementChild,page,alreadyRead?0:pace);
+  // Keep the picture tappable while the last line types, just as on
+  // earlier pages. This pad finishes the line only. It disappears in
+  // refresh before the choices handle a fresh tap, with no delay.
+  if(!writer.done()&&!stage.querySelector('.typingPad'))stage.querySelector('.storyWindow.hasPick')?.insertAdjacentHTML(
+   'beforebegin',btn('next','','touchNext typingPad','tabindex="-1" aria-label="この文を最後まで表示"')
+  );
   // Bind the real text first: WebKit may clamp the offset while the new
   // reading surface is only partly rendered.
   restoreReadingScroll(oldOffset);
@@ -219,7 +244,8 @@ function render({alreadyRead=false}={}){
      arrival.classList.remove('transitioning');if(arrival.isConnected)refresh()
     })
    }
-  }else stage.innerHTML=view;
+  }else if(s?.phase==='hub')renderHub(view);
+  else stage.innerHTML=view;
   if(arriving)stage.firstElementChild.classList.add('arriving');
   if(s?.phase==='promise')writer.bind(stage.firstElementChild,s.scene,pace);
  }
@@ -247,7 +273,15 @@ function changed(){save();render()}
 const focusView=()=>[s,s?.phase,s?.day,s?.scene?.pages?.[s.scene.cursor]??s?.step,v.tab,v.detail];
 // The trip itself already finishes under a menu. Editing an old turn
 // must also let a finite input lock finish, without advancing the text.
-const syncCovers=()=>syncShotVisibility(stage,modal==='fork'||arrivalBusy());
+function syncCovers(){
+ syncShotVisibility(stage,modal==='fork'||arrivalBusy());
+ // The next complete line may have arrived while history or another
+ // tab covered this one. Retry only after the last cover has gone;
+ // dismiss can open another sheet in the very same dispatch.
+ if(!modal&&!document.hidden&&s?.phase==='play')queueMicrotask(()=>{
+  if(!modal&&s?.phase==='play')prepareNextFace(s.scene)
+ })
+}
 function show(name,heading,body,glyph='',style='',goBack='close',actions=''){
  const trigger=document.activeElement;
  if(!modal&&!sheetOpener&&stage.contains(trigger)&&trigger?.matches('button[data-a],[role="button"][tabindex]')){
@@ -352,10 +386,28 @@ function arrive(){
  const film=panel.querySelector('.travelTime'),moving=!reducedMotion.matches;
  showPassage(film,story.scene.id);
  const current=()=>s===story&&panel.isConnected;
- // End in the same black as the scripted opening of the new place.
+ // A restored CSS animation and the first resumed RAF can be a few
+ // frames apart. Do not begin the dissolve while the scenery is still
+ // catching up, or detach it halfway through a restored camera move.
+ const motion=moving?film.getAnimations({subtree:true}).filter(a=>
+  (a.animationName==='travelDrift'||a.animationName==='travelGlass')&&
+  Number.isFinite(a.effect?.getComputedTiming().endTime)):[];
+ const reached=ms=>motion.every(a=>a.playState==='idle'||a.playState==='finished'||
+  a.playbackRate<=0||Number(a.currentTime)>=Math.min(ms,a.effect.getComputedTiming().endTime));
+ const catchUp=ms=>{
+  // Browser- or user-paused effects must not lock the reader forever.
+  let frames=0;return visibleBeat(0,current,()=>reached(ms)||++frames===24)
+ };
  visibleBeat(moving?1490:980,current).then(async ok=>{
   if(!ok||!current())return;
-  if(moving&&!await finishDissolve(film,current,false))return;
+  if(moving){
+   if(!reached(1490)&&!await catchUp(1490))return;
+   // An entrance resumed with play() can keep its fill over inline opacity,
+   // even when its CSS animation is removed. Cancel just that entrance.
+   for(const a of film.getAnimations())if(a.animationName==='travelIn')a.cancel();
+   if(!await finishDissolve(film,current,false))return;
+   if(!reached(Infinity)&&!await catchUp(Infinity))return
+  }
   if(current()&&enterEncounter(story)){logPage();changed()}
  })
 }
@@ -675,7 +727,10 @@ function readRest(){
  const body=$('.storyText');if(!unseen(body))return false;
  // Leave a line of overlap, as a visual anchor on the smallest windows.
  const line=parseFloat(getComputedStyle(body.firstElementChild).lineHeight);
- body.scrollTop+=line*Math.max(1,Math.floor(body.clientHeight/line)-1);
+ // Use the last fraction of the viewport when the rest already fits
+ // with that same overlap. Don't make a tap move just a few pixels.
+ const view=body.clientHeight,left=body.scrollHeight-view-body.scrollTop;
+ body.scrollTop+=left<=view-line?left:line*Math.max(1,Math.floor(view/line)-1);
  readingCue();return true
 }
 // A phone may hide its native scrollbars until the first gesture. A
@@ -944,6 +999,7 @@ document.addEventListener('pointerdown',e=>{
  // can become a choice; no time/distance test blocks a following real tap.
  ignoreRelease=false;
  press={button:e.target.closest('button[data-a]'),locked:!modal&&changingScene(),
+  finishing:!modal&&!v.hidden&&!writer.done()&&e.target.closest('[data-a=next],[data-a=arrive],.storyWindow'),
   backdrop:e.target.matches('.veil'),reader:!!e.target.closest('[data-a=next],.storyWindow,.restoreUI'),
   id:e.pointerId,x:e.clientX,y:e.clientY};
  if(press.locked||modal||v.hidden||v.writing||!['intro','morning','play'].includes(s?.phase))return;
@@ -973,6 +1029,10 @@ document.addEventListener('click',e=>{
  // The opening's toolbar is deliberate navigation, never a tap to read.
  const openingTool=b?.closest('.openingUI .tools');
  if(!modal&&(changingScene()||e.detail!==0&&started?.locked)&&!openingTool&&!['stop','log','hide','restoreUI'].includes(b?.dataset.a))return;
+ // If the last glyph landed under the finger, this was still a tap
+ // to finish typing, not an instruction to turn the page. This belongs
+ // to that single surface/press; the very next tap stays immediate.
+ if(e.detail!==0&&started?.finishing&&started.finishing.contains(e.target)&&writer.done())return;
  if(e.detail!==0&&started&&b?.closest('.choices')&&started.button!==b)return;
  if(!modal&&e.target.closest('.storyWindow.hasPick')&&(writer.reveal()||readRest()))return;
  if(!modal&&e.target.closest('[data-advance]')){dispatch('next');return}
@@ -1007,6 +1067,52 @@ document.addEventListener('keydown',e=>{
  if(e.key==='Escape'){if(modal)cancel();else if(v.hidden)dispatch('restoreUI',true);else if(flow)dispatch('stop');else if(v.writing)dispatch('choices');else if(v.detail)dispatch('back',true);else if(s)menu();return}
  if(!modal&&!e.repeat&&['Enter',' '].includes(e.key)&&!e.target.closest('button, input, textarea, select, a')&&($('.touchNext')||e.target.closest('.storyText[role=button]'))){e.preventDefault();next()}
 });
+// Width changes (rotation or a split view) rewrap native text *before*
+// the resize handler runs. Remember the old viewport, never the draft,
+// so a line already being edited can stay visible without following a
+// caret the reader deliberately left above or below the current view.
+const editorViews=new WeakMap();
+const inEditor=field=>field?.id==='forkText'||v.writing&&field?.matches?.('#stage .compose textarea');
+function editorView(field){
+ const c=getComputedStyle(field),width=field.clientWidth;
+ // A visible last glyph is enough; the breathing room below the
+ // history editor is not a line the reader has scrolled away from.
+ return {width,height:field.clientHeight,y:field.scrollTop,total:field.scrollHeight-parseFloat(c.paddingBottom),
+  line:parseFloat(c.lineHeight),top:parseFloat(c.paddingTop),
+  content:width-parseFloat(c.paddingLeft)-parseFloat(c.paddingRight)}
+}
+function rememberEditor(e){
+ const field=e.target;
+ if(!inEditor(field)||field!==document.activeElement)return;
+ const prior=editorViews.get(field);
+ // Native clamping can dispatch a scroll before the resize notification.
+ if(e.type==='scroll'&&prior&&prior.width!==field.clientWidth)return;
+ editorViews.set(field,editorView(field))
+}
+for(const event of ['focusin','input','scroll'])document.addEventListener(event,rememberEditor,true);
+// Textareas don't expose the rectangle of an insertion point. Measure a
+// collapsed caret on one temporary line-wrapping surface, without ever
+// blurring, changing the selection or disturbing IME composition.
+function editLine(field,view=editorView(field)){
+ const pos=field.selectionStart;
+ if(!pos||pos!==field.selectionEnd||pos===field.value.length)return null;
+ const paper=document.createElement('div'),font=getComputedStyle(field);
+ const {line,content:w}=view;
+ if(!(w>0&&line>0))return null;
+ paper.setAttribute('aria-hidden','true');
+ paper.style.cssText='position:fixed;top:0;left:0;visibility:hidden;pointer-events:none;white-space:pre-wrap;overflow-wrap:break-word;width:'+w+'px';
+ for(const prop of ['fontFamily','fontSize','fontStyle','fontWeight','lineHeight','letterSpacing','wordSpacing','lineBreak','wordBreak','tabSize'])paper.style[prop]=font[prop];
+ paper.style.lineHeight=line+'px';paper.textContent=field.value;
+ const cursor=document.createRange();cursor.setStart(paper.firstChild,pos);cursor.collapse(true);
+ document.body.append(paper);
+ try{
+  const glyph=cursor.getClientRects()[0];
+  if(!glyph?.height)return null;
+  const center=glyph.top+glyph.height/2-paper.getBoundingClientRect().top;
+  const top=view.top+Math.floor(center/line)*line;
+  return {top,bottom:top+line}
+ }finally{paper.remove()}
+}
 let lastVisibleHeight=0;
 function viewport(){
  const vv=window.visualViewport,r=document.documentElement.style;
@@ -1018,14 +1124,24 @@ function viewport(){
  // end caret. A manual review position or selection is never an edit.
  const field=document.activeElement;
  const resized=height!==lastVisibleHeight;
- const drafting=field?.id==='forkText'||v.writing&&field?.matches('#stage .compose textarea');
- const followTail=resized&&drafting&&
-  field.value.length&&field.selectionStart===field.value.length&&
-  field.scrollTop+field.clientHeight>=field.scrollHeight-2;
+ const drafting=inEditor(field),prior=drafting&&editorViews.get(field);
+ const reflow=prior&&prior.width!==field.clientWidth;
+ const view=reflow?prior:resized&&drafting&&editorView(field);
+ const followTail=view&&field.value.length&&field.selectionStart===field.value.length&&
+  view.y+view.height>=view.total-2;
+ // A correction in the middle of a draft belongs to its own line.
+ const row=view&&!followTail&&editLine(field,view);
+ const followRow=row&&row.top>=view.y-2&&row.bottom<=view.y+view.height+2;
  lastVisibleHeight=height;
  r.setProperty('--vh',height+'px');r.setProperty('--vy',(vv?.offsetTop||0)+'px');
  if(v.writing&&$('.pickDock'))$('.pickDock').scrollTop=9999;
  if(followTail)field.scrollTop=field.scrollHeight;
+ else if(followRow){
+  const row=editLine(field);
+  if(row&&row.top<field.scrollTop-1)field.scrollTop=Math.floor(row.top);
+  else if(row&&row.bottom>field.scrollTop+field.clientHeight+1)field.scrollTop=Math.ceil(row.bottom-field.clientHeight)
+ }
+ if(view)editorViews.set(field,editorView(field));
  if(s?.phase==='play'){readingCue();choiceRail()}
  // Some mobile keyboards shrink only the visual viewport. Keep the active
  // sheet field in view without resetting manually scrolled settings.

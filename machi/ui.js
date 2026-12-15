@@ -1,4 +1,5 @@
-import {frame,profileLine,erasedDrafts} from './opening.js?v=141';
+import {graphemes} from './letters.js?v=142';
+import {frame,profileLine,erasedDrafts} from './opening.js?v=159';
 import {cast,byId,tags} from './story.js?v=48';
 import {labelFor} from './gemini.js?v=23';
 import {paths} from './icons.js';
@@ -66,17 +67,47 @@ export function narrative(s,auto,still=false,hidden=false){
 }
 const empty=(headline,text,glyph)=>`<div class="empty">${icon(glyph,38)}<strong>${headline}</strong><p>${text}</p></div>`;
 const status=(s,id)=>s.met[id]?'再会':s.candidates.includes(id)?'候補':s.likes.includes(id)?'いいね済み':'';
+// A saved visit contains a short, sometimes truncated preview. Attribute
+// it only when the exact action is still available. Never reveal more of
+// the private history than the saved preview or change the wire contents.
+function visitPreview(visit){
+ const text=String(visit?.topic??'');
+ const action=Array.isArray(visit?.archive)?visit.archive.at(-1)?.action:null;
+ if(!text||typeof action!=='string'||text!==action.slice(0,25))
+  return {text:text.replace(/[\ud800-\udbff]$/,'…'),mine:false};
+ if(text.length===action.length)return {text,mine:true};
+ let clip='';
+ for(const glyph of graphemes(action)){
+  if(clip.length+glyph.length>text.length)break;
+  clip+=glyph
+ }
+ return {text:clip.trimEnd()+'…',mine:true}
+}
 function card(c,visit){
+ const preview=visit&&visitPreview(visit);
  return btn('person:'+c.id,portrait(c.id,'thumb')+`<span class="cardText"><span class="who"><strong>${c.name}</strong><small>${c.age}歳</small>${icon('next',16)}</span>
- <span class="place"><b class="role">${c.role}</b> ${visit?'会った回数　'+visit.count+'回':esc(c.job)}</span><span class="quote">${visit?esc(visit.topic):c.line}</span></span>`,'card');
+ <span class="place"><b class="role">${c.role}</b> ${visit?'会った回数　'+visit.count+'回':esc(c.job)}</span><span class="quote">${preview?(preview.mine?'あなた：':'')+esc(preview.text):c.line}</span></span>`,'card');
+}
+function locationHint(s,filter){
+ if(filter==='met')return 'もう一度会いたい人を選んで、<br>プロフィールから誘ってみよう。';
+ if(filter==='liked')return '明日の候補に少しだけ選ばれやすくなります。<br>取り消すときはプロフィールから。';
+ if(cast.some(c=>!status(s,c.id)))return '印のない人にはプロフィールから「いいね」。<br>明日の候補に少しだけ選ばれやすくなります。';
+ if(s.likes.length)return 'いいねはプロフィールから取り消せます。<br>「候補」「再会」の人は誘えます。';
+ return 'ここにいる人なら、誰でも誘えます。<br>会いたい人のプロフィールを開いてみよう。'
+}
+function emptyGrid(s,filter){
+ if(filter==='met')return empty('まだ会った人がいません','一度会うと、こちらにも表示されます。','people');
+ return cast.some(c=>!status(s,c.id))?
+  empty('まだいいねをしていません','「すべて」で印のない人を選んで、プロフィールから「いいね」を押してみよう。','like'):
+  empty('今はいいねできる人がいません','「すべて」から会いたい人を誘えます。','like')
 }
 function grid(s,filter){
  const people=cast.filter(c=>filter==='all'||(filter==='liked'?s.likes.includes(c.id):s.met[c.id]));
- return `<div class="heading"><h2>ロケーション</h2><small>全${cast.length}人</small></div>
+ return `<div class="heading"><h2>ロケーション</h2><small>${filter==='all'?'':people.length+'人 / '}全${cast.length}人</small></div>
  <div class="filters">${[['all','すべて'],['liked','いいね済み'],['met','会った人']].map(([key,label])=>btn('filter:'+key,label,filter===key?'on':'','aria-pressed="'+(filter===key)+'"')).join('')}</div>
  ${people.length?`<div class="gallery">${people.map(c=>btn('person:'+c.id,portrait(c.id,'tile')+
- `<span class="stamp ${s.met[c.id]?'green':s.likes.includes(c.id)?'liked':''}">${s.likes.includes(c.id)?icon('like',15):status(s,c.id)}</span><div class="tileText"><strong>${c.name}<small>${c.age}</small></strong>${c.place}</div>`,'tileBtn')).join('')}</div>
- <p class="guidance">プロフィールを開いて、気になる人にいいね。<br>明日の候補に少しだけ選ばれやすくなります。</p>`:empty('まだ誰もいません',filter==='liked'?'今朝の候補以外の人に、いいねができます。':'一度会うと、こちらにも表示されます。',filter==='liked'?'like':'people')}`;
+ `<span class="stamp ${s.met[c.id]?'green':s.likes.includes(c.id)?'liked':''}"${s.likes.includes(c.id)?' role="img" aria-label="いいね済み"':''}>${s.likes.includes(c.id)?icon('like',15):status(s,c.id)}</span><div class="tileText"><strong>${c.name}<small>${c.age}</small></strong>${c.place}</div>`,'tileBtn')).join('')}</div>
+ <p class="guidance">${locationHint(s,filter)}</p>`:emptyGrid(s,filter)}`;
 }
 function tagCount(s,picked){
  const changed=s.tags.length!==picked.length||picked.some(x=>!s.tags.includes(x));
@@ -114,14 +145,14 @@ export function hub(s,v){
  <nav>${[['grid','city','ロケーション'],['match','meet','マッチング'],['chat','chat','チャット'],['own','me','プロフィール']].map(([k,i,title])=>btn('tab:'+k,icon(i,24)+title+(k==='match'&&s.candidates.length?'<i>'+s.candidates.length+'</i>':''),v.tab===k?'on':'','aria-current="'+(v.tab===k?'page':'false')+'"')).join('')}</nav></div>`;
 }
 export function profile(s,id){
- const c=byId[id],met=s.met[id],available=met||s.candidates.includes(id),liked=s.likes.includes(id);
+ const c=byId[id],met=s.met[id],preview=met&&visitPreview(met),available=met||s.candidates.includes(id),liked=s.likes.includes(id);
  return `<div class="app full"><header>${btn('back',icon('back')+'プロフィール','back','aria-label="プロフィールを閉じて一覧に戻る"')}</header>
  <div class="profile scroll"><div class="banner">${portrait(id,'wide')}<span class="stamp ${met?'green':''}">${met?'会った人':available?'今日の候補':'未マッチ'}</span><div class="bannerText"><h2>${c.name} <small>${c.age}歳</small></h2></div></div>
- <div class="profileBody"><strong>${c.body}　・　${c.job}</strong><div class="badges"><b class="role">${c.role}</b>${c.tags.map(t=>'<b>'+t+'</b>').join('')}</div><h4>${met?'この前のこと' :'ひとこと'}</h4>
- <p>${met?esc(met.topic):c.line}</p><p>${c.bio}</p><hr>
+ <div class="profileBody"><strong>${c.body}　・　${c.job}</strong><div class="badges"><b class="role">${c.role}</b>${c.tags.map(t=>'<b>'+t+'</b>').join('')}</div><h4>${preview?.mine?'前回のあなたの行動':met?'この前のこと':'ひとこと'}</h4>
+ <p class="returnClip">${preview?esc(preview.text):c.line}</p>${met?'<hr><h4>'+esc(c.name)+'の自己紹介</h4>':''}<p>${c.bio}</p>${met?'':'<hr>'}
  ${available?'':'<h4>マッチングすると会えるようになります。</h4>'}</div></div>
- <footer>${available?cta('meet:'+id,c.name+'と会う'):btn('like:'+id,icon('like')+(liked?'いいね済み':'いいねする'),liked?'outline greenBtn':'cta')}
- <small>${available?'':liked?'明日の候補に入りやすくなりました。':'明日の候補に少しだけ入りやすくなります。'}</small></footer></div>`;
+ <footer>${available?cta('meet:'+id,c.name+'と会う'):btn('like:'+id,icon('like')+(liked?'いいね済み':'いいねする'),liked?'outline greenBtn':'cta','aria-pressed="'+liked+'"')}
+ <small>${available?'':liked?'もう一度タップすると取り消せます。':'明日の候補に少しだけ入りやすくなります。'}</small></footer></div>`;
 }
 export function promise(s){
  const c=byId[s.scene.id],again=s.scene.reunion;
