@@ -42,7 +42,11 @@
 .portraitSlot[data-role=other]{left:70%}
 .portraitSlot[hidden],.portraitSlot [hidden],.cgViewport[hidden]{display:none}
 .standingLead,.standingOther{display:block;width:100%;height:100%;object-fit:contain;object-position:bottom center}
-.standingLead{background:url(./media/lead-stage.webp) var(--faceX,0%) var(--faceY,0%)/300% 200% no-repeat}
+.standingLead{position:relative;overflow:hidden}
+.standingLead .leadSheet{
+ position:absolute;width:300%;height:200%;
+ left:calc(-2 * var(--faceX,0%));top:calc(-1 * var(--faceY,0%));
+}
 .standingLead:is(.face-smile,.face-flustered){--faceX:50%}
 .standingLead:is(.face-serious,.face-angry){--faceX:100%}
 .standingLead:is(.face-embarrassed,.face-flustered,.face-angry){--faceY:100%}

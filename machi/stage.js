@@ -2,6 +2,8 @@ import {byId} from './story.js?v=48';
 import {effects,movies,stills,leadFaces,portraitOf} from './scene.js?v=48';
 const assets=new Map(),swaps=new WeakMap(),deferredCG=new WeakMap();
 let active=null,previous=null,previousEcho=false,animations=[],revision=0;
+let leadLoad=null;
+const leadArt='./media/lead-stage.webp';
 const reduced=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
 function preload(url){
  if(!assets.has(url)){
@@ -18,10 +20,20 @@ function preload(url){
 const compactFace=key=>'./media/go-'+(byId.go.faces.includes(key)?key:'neutral')+'.webp';
 const partner=c=>c.id==='go'?compactFace('neutral'):'./media/'+c.id+'-sprite.webp';
 const locationArt=c=>c.id==='go'?'./media/bridge.webp':'./media/'+c.id+'-place.webp';
-const hero='lead-stage';
+function loadLead(retry=false){
+ if(leadLoad&&!retry)return leadLoad.promise;
+ const img=new Image(),prior=leadLoad;
+ img.className='leadSheet';img.alt='';img.draggable=false;
+ prior?.img.replaceWith(img);
+ const load=leadLoad={img,decoded:false,failed:false};
+ img.src=leadArt;
+ load.promise=img.decode().then(()=>{load.decoded=true;return true},()=>{load.failed=true;return false});
+ return load.promise
+}
 export function prepare(id){
  const c=byId[id];if(!c)return;
- for(const url of ['./media/'+hero+'.webp',locationArt(c),partner(c)])preload(url);
+ loadLead(!!leadLoad?.failed);
+ for(const url of [locationArt(c),partner(c)])preload(url);
  if(id==='go'){preload('./media/bench.webp');preload(compactFace('smile'))}
 }
 function swap(img,url,fallback='',opaque=false){
@@ -194,7 +206,7 @@ function runFX(container,p,paintArt,old,leavingCG,backdropChanged){
 }
 export function leave(){
  stopping();
- pauseMovies();active=null;previous=null;previousEcho=false
+ pauseMovies();leadLoad?.img.remove();active=null;previous=null;previousEcho=false
 }
 function priorPortrait(s,c,otherwise){
  for(let i=s.scene.cursor-1;i>=0;i--){
@@ -210,6 +222,9 @@ export function paint(stage,s,v,html){
   leave();prepare(id);
   stage.innerHTML='<div class="novel full encounterView"><div class="sceneArt full"><img class="sceneBackground background" alt=""><div class="portraitSlot" aria-hidden="true" hidden><i class="standingLead" hidden></i><img class="standingOther" alt="" hidden></div><div class="cgViewport full" hidden><div class="cgMedia full" data-focus="full"><img class="cgStill background" alt=""></div></div></div><div class="direction full"></div><div class="curtain full" aria-hidden="true"></div><div class="sceneUI full"></div></div>';
   active=stage.firstElementChild;active.dataset.id=id;
+  // This is the exact element whose bytes were decoded, not another CSS
+  // consumer that can re-request them after the participant starts speaking.
+  active.querySelector('.standingLead').append(leadLoad.img);
  }
  active.classList.toggle('noUI',!!v.hidden);
  const art=active.querySelector('.sceneArt'),ui=active.querySelector('.sceneUI');let ready=null;
@@ -245,8 +260,14 @@ export function paint(stage,s,v,html){
   const scriptedCut=previous!==p&&(p.fx||[]).some(q=>q.name==='fade_to_black'||q.name==='fade_from_black');
   art.dataset.setting=shot;
   const subject=id==='go'?compactFace(p.emotion):partner(c);
+  const deferredOther=shown==='other'&&other.dataset.deferred===subject&&!other.naturalWidth;
+  const enteringOther=shown==='other'&&!deferredOther&&(!other.naturalWidth||other.hidden&&!oldRole);
+  const wasLateLead=lead.dataset.deferred===leadArt;
+  const deferredLead=shown==='lead'&&wasLateLead&&!leadLoad.decoded;
+  const enteringLead=shown==='lead'&&!deferredLead&&(!leadLoad.decoded||wasLateLead);
+  const incomingActor=enteringOther||enteringLead,waitingActor=incomingActor||deferredOther||deferredLead;
   if(!p.black&&!p.fullscreen)preload(backdrop);
-  if(shown==='other')preload(subject);
+  if(shown==='other'&&!waitingActor)preload(subject);
   if(poster)preload('./media/'+poster+'.webp');
   if(id==='dai'&&s.scene.actions.includes('一緒に店まで歩く'))preload('./media/booth.webp');
   const switchImage=(animate,opaque=false)=>{
@@ -260,15 +281,44 @@ export function paint(stage,s,v,html){
    art.className='sceneArt full '+id+(p.black?' stageBlack':'')+(p.fullscreen?' stageFullscreen':'')+
     (keepFallback&&!p.black&&!p.fullscreen?' backdropFallback':'');
    art.dataset.shot=dream?'daydream':before?p.shot:cg?'cg':'meeting';
-   art.dataset.person=role;art.dataset.cg=cg;art.dataset.layout=shown?shown+'-only':'empty';
+   art.dataset.person=role;art.dataset.cg=cg;art.dataset.layout=shown&&!waitingActor?shown+'-only':'empty';
    // The scenery remains behind a CG, so CG entrances/decode delays cannot
    // flash a bare stage. It is separately masked while black or full-screen.
    bg.hidden=!!(p.black||p.fullscreen||keepFallback);
    if(!p.black&&!p.fullscreen)place(bg,backdrop,'./media/bridge.webp',!cg&&!keepFallback);
-   slot.hidden=!shown;slot.dataset.role=shown;
-   lead.hidden=shown!=='lead';lead.className='standingLead face-'+expression;
-   other.hidden=shown!=='other';
-   if(!other.hidden)place(other,subject,partner(c));
+   slot.hidden=!shown||waitingActor;slot.dataset.role=waitingActor?'':shown;
+   lead.hidden=shown!=='lead'||waitingActor;lead.className='standingLead face-'+expression;
+   other.hidden=shown!=='other'||waitingActor;
+   let actorReady;
+   // Permit a short decode window only at the portrait's first appearance.
+   // An overdue image remains masked until another compatible page.
+   const token=revision;
+   const current=node=>node.isConnected&&token===revision;
+   function reveal(node,key,load){
+    return Promise.race([load,nap(620).then(()=>false)]).then(ok=>{
+     if(!current(node))return;
+     if(!ok){node.dataset.deferred=key;return}
+     delete node.dataset.deferred;delete node.dataset.retried;
+     node.hidden=false;slot.hidden=false;slot.dataset.role=shown;art.dataset.layout=shown+'-only';
+     if(animate&&oldRole!==shown)return animate(slot,{opacity:0},{opacity:1},160).finished.catch(()=>{})
+    })
+   }
+   if(enteringOther){
+    const src=other.dataset.deferred===subject&&other.naturalWidth?other.getAttribute('src'):subject;
+    const img=swap(other,src,'',true);
+    const load=decode(img).then(ok=>{
+     const fallback=partner(c);
+     if(ok||!current(img)||fallback===subject)return ok;
+     img.src=fallback;return decode(img)
+    });
+    actorReady=reveal(img,subject,load)
+   }else if(enteringLead)actorReady=reveal(lead,leadArt,loadLead());
+   else if(deferredLead&&leadLoad.failed&&!lead.dataset.retried){
+    lead.dataset.retried=leadArt;loadLead(true)
+   }else if(deferredOther&&other.complete&&other.dataset.retried!==subject){
+    // Retry a failed request once in the background; don't restart a stall.
+    swap(other,subject,'',true).dataset.retried=subject
+   }else if(!other.hidden)place(other,subject,partner(c));
    cgViewport.hidden=!cg;
    cgViewport.querySelectorAll('.outgoing').forEach(discardCG);
    let now=medium,cameraFrom,cropFrom,outgoing=null;
@@ -309,7 +359,11 @@ export function paint(stage,s,v,html){
      return animate(now,{opacity:0},{opacity:1},500).finished.then(release,release)
     })
    }
-   if(opaque&&expected.length)return Promise.race([Promise.allSettled(expected),nap(450)]);
+   if(opaque&&expected.length){
+    const pictures=Promise.race([Promise.allSettled(expected),nap(450)]);
+    return actorReady?Promise.allSettled([pictures,actorReady]):pictures
+   }
+   if(actorReady)return actorReady;
    if(!animate)return null;
    if(cameraFrom){
     const style=getComputedStyle(now);
@@ -347,7 +401,7 @@ export function paint(stage,s,v,html){
     return Promise.allSettled(moving.map(animation=>animation.finished))
    });
    ready={settled,reframeOnly:false}
-  }else if(reframed)ready={settled:effectsDone,reframeOnly:true};
+  }else if(reframed||incomingActor)ready={settled:effectsDone,reframeOnly:true};
   previous=p;previousEcho=echo
  }
  ui.innerHTML=html;return ready;

@@ -51,14 +51,15 @@ export function frame(s){
  const notify=step===1&&s.candidates.length>0;
  return {art:step===2?'sunrise':'morning',shot:step===2?'coffee':notify?'buzz':'room',who:step===2?'主人公':'',copy:lines[step],last:step===2,notify};
 }
-const assets=new Map();
-export function prepareOpening(){
- for(const id of ['neighbors','diner','walk','sunrise','player']){
-  if(assets.has(id))continue;
-  const art=new Image();art.decoding='async';art.src='./media/'+id+'.webp';assets.set(id,art);
-  art.decode().catch(()=>{});
- }
+const assets=new Map(),afterArt={neighbors:'diner',diner:'walk',morning:'sunrise'};
+function warmArt(id,priority='low'){
+ if(assets.has(id))return;
+ const art=new Image();art.decoding='async';art.fetchPriority=priority;
+ art.src='./media/'+id+'.webp';assets.set(id,art);
+ art.decode().catch(()=>{if(assets.get(id)===art)assets.delete(id)});
 }
+// The first cut is more urgent than five future stills on a mobile link.
+export function prepareOpening(){warmArt('neighbors','high')}
 // Keep one painted image until its successor has decoded. Old requests may
 // finish out of order when holding skip or tapping ahead on a mobile network.
 const pending=new WeakMap(),deferred=new WeakMap();
@@ -84,8 +85,12 @@ export function setOpeningArt(slot,f,page){
   if(current){current.classList.remove('onAir');setTimeout(()=>current.remove(),480)}
   return Promise.allSettled(img.getAnimations().filter(a=>a.transitionProperty==='opacity').map(a=>a.finished))
  };
- img.src='./media/'+art+'.webp';
- const load=img.decode().then(()=>art,async()=>{
+ img.fetchPriority='high';img.src='./media/'+art+'.webp';
+ const load=img.decode().then(()=>{
+  const next=afterArt[art];
+  if(next&&slot.isConnected&&pending.get(slot)===img)warmArt(next);
+  return art
+ },async()=>{
   if(pending.get(slot)!==img||current||art==='morning')return '';
   img.src='./media/morning.webp';return img.decode().then(()=>'morning',()=>'')
  });

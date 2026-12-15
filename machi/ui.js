@@ -1,4 +1,4 @@
-import {frame,profileLine,erasedDrafts} from './opening.js?v=48';
+import {frame,profileLine,erasedDrafts} from './opening.js?v=52';
 import {cast,byId,tags} from './story.js?v=48';
 import {labelFor} from './gemini.js?v=23';
 import {paths} from './icons.js';
@@ -10,8 +10,16 @@ export const cta=(action,label,glyph='go',cls='',attr='')=>btn(action,esc(label)
 export const line=(action,title,glyph='next',desc='')=>btn(action,icon(glyph)+`<span>${esc(title)}${desc?'<small>'+esc(desc)+'</small>':''}</span>`+icon('next',17),'line');
 const brand='<div class="brand"><img src="./media/machi.svg" alt="">machi</div>';
 const image=(id,cls='')=>`<img src="./media/${id}.webp" alt="" class="${cls}" draggable="false">`;
-const go=(face='neutral')=>`<img src="../assets/chara/raizo_${byId.go.faces.includes(face)?face:'neutral'}.png" alt="" class="actor" draggable="false">`;
-const portrait=(id,cls='')=>`<span aria-hidden="true" class="portrait ${id} ${cls}">${id==='go'?image('bridge','background')+go():image(id,'actor')}</span>`;
+let goCard='go-card';
+export function recoverGoCard(img){
+ // The compact original standee is already shipped. Reuse it for this
+ // visit if the sharper card is unavailable, without retrying every screen.
+ if(goCard&&img.getAttribute('src')==='./media/go-card.webp'){
+  goCard='go-neutral';img.src='./media/go-neutral.webp';return
+ }
+ goCard='';img.hidden=true;img.removeAttribute('src')
+}
+const portrait=(id,cls='')=>`<span aria-hidden="true" class="portrait ${id} ${cls}">${id==='go'?image('bridge','background')+(goCard?image(goCard,'actor'):'<img class="actor" alt="" hidden>'):image(id,'actor')}</span>`;
 const sky=()=>image('morning','dawn');
 const pretty=(key)=>esc(labelFor(key));
 // Rejoin pages split for the tiny screen. Leave the recorded rows and their
@@ -65,7 +73,7 @@ function card(c,visit){
 function grid(s,filter){
  const people=cast.filter(c=>filter==='all'||(filter==='liked'?s.likes.includes(c.id):s.met[c.id]));
  return `<div class="heading"><h2>ロケーション</h2><small>全${cast.length}人</small></div>
- <div class="filters">${[['all','すべて'],['liked','いいね済み'],['met','会った人']].map(([key,label])=>btn('filter:'+key,label,filter===key?'on':'')).join('')}</div>
+ <div class="filters">${[['all','すべて'],['liked','いいね済み'],['met','会った人']].map(([key,label])=>btn('filter:'+key,label,filter===key?'on':'','aria-pressed="'+(filter===key)+'"')).join('')}</div>
  ${people.length?`<div class="gallery">${people.map(c=>btn('person:'+c.id,portrait(c.id,'tile')+
  `<span class="stamp ${s.met[c.id]?'green':s.likes.includes(c.id)?'liked':''}">${s.likes.includes(c.id)?icon('like',15):status(s,c.id)}</span><div class="tileText"><strong>${c.name}<small>${c.age}</small></strong>${c.place}</div>`,'tileBtn')).join('')}</div>
  <p class="guidance">プロフィールを開いて、気になる人にいいね。<br>明日の候補に少しだけ選ばれやすくなります。</p>`:empty('まだ誰もいません',filter==='liked'?'今朝の候補以外の人に、いいねができます。':'一度会うと、こちらにも表示されます。',filter==='liked'?'like':'people')}`;
@@ -107,7 +115,7 @@ export function hub(s,v){
 }
 export function profile(s,id){
  const c=byId[id],met=s.met[id],available=met||s.candidates.includes(id),liked=s.likes.includes(id);
- return `<div class="app full"><header>${btn('back',icon('back')+'プロフィール','back')}</header>
+ return `<div class="app full"><header>${btn('back',icon('back')+'プロフィール','back','aria-label="プロフィールを閉じて一覧に戻る"')}</header>
  <div class="profile scroll"><div class="banner">${portrait(id,'wide')}<span class="stamp ${met?'green':''}">${met?'会った人':available?'今日の候補':'未マッチ'}</span><div class="bannerText"><h2>${c.name} <small>${c.age}歳</small></h2></div></div>
  <div class="profileBody"><strong>${c.body}　・　${c.job}</strong><div class="badges"><b class="role">${c.role}</b>${c.tags.map(t=>'<b>'+t+'</b>').join('')}</div><h4>${met?'この前のこと' :'ひとこと'}</h4>
  <p>${met?esc(met.topic):c.line}</p><p>${c.bio}</p><hr>

@@ -41,6 +41,11 @@ b,strong{font-weight:750}small{font-size:12px;line-height:1.65;color:var(--slate
 .outline{border:1.2px solid #c6cfdb;font-size:14px;color:var(--slate);padding-inline:14px}.outline.greenBtn{background:#e6f5ee;color:var(--cool);border-color:#8bc7b3}
 .dawn,.background{object-fit:cover;object-position:50% center}
 .title,.novel,.promise{color:white;background:#111e34}
+/* A dawn palette keeps the title legible before its illustration is decoded. */
+.title{background:radial-gradient(ellipse at 27% 24%,#fce5d5bb,transparent 62%),
+ linear-gradient(168deg,#9ab7de 0%,#bab8d2 27%,#dda390 47%,#605b71 66%,#26354f 92%)}
+.title .dawn[hidden],.portrait.go .actor[hidden]{display:none}
+
 .title:after,.novel:after,.banner:after,.tileBtn:after{content:"";position:absolute;inset:0;pointer-events:none}
 .title:after{background:linear-gradient(transparent 55%,#14223b2b 70%,#0e1c36cc 100%)}
 .titleSettings{position:absolute;top:calc(var(--top) + 4px);right:15px;z-index:1;background:#0b1a31b5}
@@ -215,6 +220,23 @@ nav i{position:absolute;top:9px;left:calc(50% + 10px);border-radius:20px;width:1
 .sheetBody h2{font-size:21px;line-height:1.47;margin:1px 0 10px}
 .sheetBody .sub{margin-bottom:13px;font-size:14px}.sheetBody .small{font-size:12px}.sheet.tall{height:94%}
 .sheet.tall .sheetBody{padding-top:13px}
+.firstStart .sheetBody{padding-bottom:4px}
+.firstStart .sheetBody .sub{margin-top:3px;margin-bottom:6px}
+.firstStart .sheetBody .keyLabel{margin-top:6px;margin-bottom:5px}
+.firstStart .sheetBody .safe{margin-block:6px}
+.firstStart .sheetBody .privacy{margin-top:6px;margin-bottom:8px}
+@media(max-height:455px){.sheet.firstStart header{padding-bottom:2px}}
+
+.startActions{
+ flex:none;display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:8px;
+ background:#fffeff;border-top:1px solid var(--line);padding:9px 5.5% var(--bottom);
+}
+.startActions button{min-height:51px;margin:0;padding:6px 7px;font-size:13px}
+.startActions .cta{padding-right:30px}
+.startActions .cta i{right:7px;width:21px;height:21px}
+.startActions .outline{background:#f7f8fa;color:var(--ink)}
+.startActions .outline small{display:block;font-size:10.5px;font-weight:550;margin-top:2px}
+
 .blurb{font-size:14px;line-height:1.85;margin:0 0 20px;color:var(--slate)}
 .keyLabel{margin:18px 0 8px;font-size:13px;font-weight:700}
 .keyInput,.search{display:flex;align-items:center;gap:6px;border:1.5px solid #c3ccda;border-radius:15px;background:#fafbfd;padding:5px 8px 5px 15px}

@@ -2,7 +2,7 @@
 // network calls, analytics, console output or automatic clipboard access.
 import {systemPrompt,postMessage,generationOptions} from './story.js?v=48';
 import {allowedModel,labelFor} from './gemini.js?v=23';
-import {esc,icon,btn,cta} from './ui.js?v=48';
+import {esc,icon,btn,cta} from './ui.js?v=54';
 
 const $=s=>document.querySelector(s);
 const sensitive=/^(?:authorization|x-goog-api-key|api[-_]?key|access[-_]?token|refresh[-_]?token|headers|secret|private[-_]?key|thoughtSignature)$/i;

@@ -1,13 +1,18 @@
-import {frame,trialLine,erasedDrafts,prepareOpening,setOpeningArt} from './opening.js?v=48';
+import {frame,trialLine,erasedDrafts,prepareOpening,setOpeningArt} from './opening.js?v=52';
 import {createWriter,paceFrom} from './letters.js?v=10';
 import {defaultActions,savedVisual} from './scene.js?v=48';
-import {paint,leave,prepare,resumeMovie,pauseMovies,stageBusy} from './stage.js?v=48';
+import {paint,leave,prepare,resumeMovie,pauseMovies,stageBusy} from './stage.js?v=62';
 import {byId,tags,newStory,addLog,begin,enterEncounter,advanceDay,bookTurn,demoTurn,makePayload,SceneReader,draftLike,rewind,syncTurn,upgradeLog,cast} from './story.js?v=48';
 import {defaults,labelFor,allowedModel,pacificDay,fetchModels,generate} from './gemini.js?v=23';
-import {esc,icon,btn,cta,line,storyLog,title,narrative,hub,profile,promise,play,refreshTags} from './ui.js?v=48';
+import {esc,icon,btn,cta,line,storyLog,title,narrative,hub,profile,promise,play,refreshTags,recoverGoCard} from './ui.js?v=65';
 
 const $=sel=>document.querySelector(sel);
 const stage=$('#stage'),sheets=$('#sheets'),note=$('#toast');
+stage.addEventListener('error',({target})=>{
+ if(target.matches?.('.title .dawn'))target.hidden=true
+ else if(target.matches?.('.portrait.go .actor'))recoverGoCard(target)
+},true);
+
 const prefix='machi.v3.',memory=new Map();
 let clock,toastTimer,modal='',sheetOpener=null,busy=null,auto=false,s=null,apiKey='',known=defaults.slice();
 let settingPicks=[],settingFirst='',settingOrigin='',modeOrigin='',connectTarget='',keySettings=null,privacySettings=null,command=null;
@@ -32,7 +37,7 @@ function put(k,o){
 const development=new URLSearchParams(location.search).get('debug')==='1';
 const tabOnly=k=>!development&&memory.has(k);
 const autoWarning=()=>tabOnly('auto')?'最新の進行はこのタブの間だけです。':'';
-const lab=development?(await import('./debug.js?v=48')).createDebug({
+const lab=development?(await import('./debug.js?v=54')).createDebug({
  show,toast,getSettings:()=>({first:pref,selected:picks.slice(),model:v.model}),sensitiveValue:guard
 }):null;
 const devLink=()=>lab?line('dev:open','開発モード','tune','本文確認・プロンプト・設定コピー'):'';
@@ -91,7 +96,7 @@ function getSave(k='auto'){
 }
 function save(){if(s)return put('auto',snapshot())}
 function resetView(){
- press=null;draftCursor=null;clearSceneTurn();writer.reset();
+ press=null;draftCursor=null;draftChoiceScroll=0;clearSceneTurn();writer.reset();
  auto=false;v.tab='match';v.detail=null;v.filter='all';v.localTags=s?.tags.slice()||[];
  v.hidden=false;v.pending=false;v.draft='';v.writing=false;tabScroll=0;locationScroll=0;lastAction='';
 }
@@ -103,6 +108,7 @@ function refresh(){
  if(s?.phase==='promise')clock=setTimeout(arrive,pace?2450:3300);
  if(auto&&['intro','morning'].includes(s?.phase))clock=setTimeout(next,2150+Math.min(frame(s).copy.length*25,1600));
 }
+let renderedReading=null;
 function render({alreadyRead=false}={}){
  rememberCursor();
  v.dev=!!lab;v.online=!!apiKey&&activeMode==='gemini';v.needsKey=!apiKey&&activeMode==='gemini';
@@ -112,16 +118,23 @@ function render({alreadyRead=false}={}){
  const departing=s?.phase==='promise'&&!reducedMotion.matches&&stage.firstElementChild?.matches('.app')?stage.firstElementChild:null;
  const view=!s?title(getSave()?.s,tabOnly('auto')):s.phase==='hub'?(v.detail?profile(s,v.detail):hub(s,v)):s.phase==='promise'?promise(s):s.phase==='play'?play(s,v):narrative(s,auto,!pace);
  if(s?.phase==='play'){
+  const page=s.scene.pages[s.scene.cursor],echo=!!v.echo;
+  const sameReading=renderedReading?.scene===s.scene&&renderedReading.page===page&&!renderedReading.echo&&!echo;
+  const oldOffset=sameReading?readingOffset():0;
+  renderedReading={scene:s.scene,page,echo,offset:oldOffset};
   const picture=paint(stage,s,v,view);
   if(picture){
    const reduce=reducedMotion.matches,beat=picture.reframeOnly?(reduce?185:245):(reduce?385:660);
    followPicture(stage.firstElementChild,picture.settled,beat)
   }
   if(v.writing)restoreCursor();
-  writer.bind(stage.firstElementChild,s.scene.pages[s.scene.cursor],alreadyRead?0:pace);
+  writer.bind(stage.firstElementChild,page,alreadyRead?0:pace);
+  // Bind the real text first: WebKit may clamp the offset while the new
+  // reading surface is only partly rendered.
+  restoreReadingScroll(oldOffset);
   refresh();return;
  }
- leave();
+ renderedReading=null;leave();
  if(opening){
   if(!stage.querySelector('.openingView'))stage.innerHTML='<div class="novel full openingView"><div class="openingArt full"></div><div class="openingUI full"></div></div>';
   const panel=stage.firstElementChild;
@@ -181,14 +194,14 @@ function render({alreadyRead=false}={}){
 }
 function changed(){save();render()}
 const focusView=()=>[s,s?.phase,s?.day,s?.scene?.pages?.[s.scene.cursor]??s?.step,v.tab,v.detail];
-function show(name,heading,body,glyph='',style='',goBack='close'){
+function show(name,heading,body,glyph='',style='',goBack='close',actions=''){
  const trigger=document.activeElement;
  if(!modal&&!sheetOpener&&stage.contains(trigger)&&trigger?.matches('button[data-a],[role="button"][tabindex]')){
   sheetOpener={trigger,view:focusView()}
  }
  if(busy&&modal!==name){busy.abort();busy=null}
  clearTimeout(clock);writer.pause(true);stage.inert=true;modal=name;
- sheets.innerHTML=`<div class="veil"><section role="dialog" tabindex="-1" aria-modal="true" aria-label="${esc(heading)}" class="sheet ${style}"><header>${glyph?`<i>${icon(glyph,23)}</i>`:''}<h3>${esc(heading)}</h3>${goBack?btn(goBack,icon('close'),'muted round','aria-label="閉じる"'):''}</header><div class="sheetBody scroll">${body}</div></section></div>`;
+ sheets.innerHTML=`<div class="veil"><section role="dialog" tabindex="-1" aria-modal="true" aria-label="${esc(heading)}" class="sheet ${style}"><header>${glyph?`<i>${icon(glyph,23)}</i>`:''}<h3>${esc(heading)}</h3>${goBack?btn(goBack,icon('close'),'muted round','aria-label="閉じる"'):''}</header><div class="sheetBody scroll">${body}</div>${actions?`<footer class="startActions">${actions}</footer>`:''}</section></div>`;
  // The scrim itself is clickable, not just a delegated ancestor on touch WebKit.
  const backdrop=sheets.firstElementChild;
  backdrop.firstElementChild.focus({preventScroll:true});
@@ -371,16 +384,18 @@ const privacy=`<div class="privacy">18歳以上対象のフィクションです
 function keyPanel(target='switch',origin=''){
  connectTarget=target;modeOrigin=origin;keySettings=target==='settings'?settingsDraft():null;
  if(target==='start'||target==='restore')prepareOpening();
- const launch=target==='start'||target==='restore';
+ const firstStart=target==='start',launch=firstStart||target==='restore';
  const rejoin=target==='switch'&&activeMode==='gemini'&&!apiKey;
  const primary=apiKey?'接続中のキーで'+(launch?'始める':'続ける'):'接続を確認して'+(launch?'始める':'使う');
- show('key',launch?'プレイ前の設定':'Gemini API の設定',`<h2>Gemini API キーの入力</h2>
+ const offline=launch?'キーなしで体験する（固定シナリオ）':apiKey?'キーを解除して体験版へ':'体験版で続ける';
+ const startActions=firstStart?cta('connect',apiKey?'このキーで始める':'接続して始める','key')+
+  btn('offline','<span>キーなしで体験する<small>固定シナリオ</small></span>','outline'):'';
+ show('key',launch?'プレイ前の設定':'Gemini API の設定',`${firstStart?'':'<h2>Gemini API キーの入力</h2>'}
  <p class="sub">${rejoin?'今の場面はそのままです。続きの生成に使うにはキーをもう一度入力してください。':'物語の自動生成にはキーが必要です。'}行動・人物設定・相手との履歴を Google に送信します。</p>
  <div class="keyLabel"><label for="secret">Gemini API キー</label>${url('https://aistudio.google.com/api-keys','キーを取得')}</div>
  <div class="keyInput"><input id="secret" type="password" placeholder="${apiKey?'接続中。変更する場合のみ入力':'キーを貼り付け'}" autocomplete="off" spellcheck="false" autocorrect="off" autocapitalize="off" maxlength="512">${btn('reveal',icon('eye',22),'round','aria-label="キーの表示切り替え"')}</div>
  <div id="keyError" role="alert"></div><small class="safe">${icon('shield',16)}起動中だけ保持。端末のセーブには含めません。</small>
- ${privacy}${cta('connect',primary)}
- ${btn('offline',launch?'キーなしで体験する（固定シナリオ）':apiKey?'キーを解除して体験版へ':'体験版で続ける','cancel')}`,'key');
+ ${privacy}${firstStart?'':cta('connect',primary)+btn('offline',offline,'cancel')}`,'key',firstStart?'firstStart':'','close',startActions);
 }
 function activeModels(ids){
  known=ids;let kept=picks.filter(id=>ids.includes(id));
@@ -519,13 +534,13 @@ function commitContents(state,turn,original){
 function parkFlow(){
  const state=flow;if(!state)return;
  flow=null;v.pending=false;state.job.abort();
- if(!state.accepted){v.writing=state.wasWriting;return state.choiceScroll}
+ if(!state.accepted){v.writing=state.wasWriting;return {choiceScroll:state.choiceScroll,readScroll:state.readScroll}}
  const turn=state.reader.finish({partial:true});
  commitContents(state,turn,completeLines(state.raw));
  save();
 }
 function leaveInput(){
- draftCursor=null;v.draft='';v.writing=false;lastAction='';
+ draftCursor=null;draftChoiceScroll=0;v.draft='';v.writing=false;lastAction='';
 }
 function editPast(i,edited,attemptedModel=v.model){
  if(flow)return;
@@ -554,6 +569,17 @@ function restoreChoiceScroll(offset){
  const choices=$('.choiceList');
  if(choices&&offset!=null)choices.scrollTop=offset
 }
+function readingOffset(){
+ const body=$('.storyText');
+ // The composer can hide, but not replace, this paragraph on short screens.
+ return body?.clientHeight?body.scrollTop:renderedReading?.offset
+}
+function restoreReadingScroll(offset){
+ if(!offset)return;
+ const body=$('.storyText');
+ if(body?.clientHeight)body.scrollTop=offset;
+ else if(renderedReading)renderedReading.offset=offset
+}
 async function act(action,source=s,fork=-1,model=v.model){
  if(busy||flow||(fork<0?changingScene():sceneAnimating())||source?.phase!=='play'||source.scene.cursor!==source.scene.pages.length-1||!action?.trim())return;
  if(guard(action)){toast('API キーを行動欄には入力しないでください。');return}
@@ -567,7 +593,8 @@ async function act(action,source=s,fork=-1,model=v.model){
  const job=new AbortController(),trace=lab?.begin(model,payload);
  const stats=daily();stats.sent[model]=(stats.sent[model]||0)+1;put('counts',stats);
  const choiceScroll=source===s&&fork<0&&!v.writing?$('.choiceList')?.scrollTop:undefined;
- const state=flow={job,source,sent:payload.contents.at(-2),raw:'',accepted:false,advance:false,wasWriting:v.writing,choiceScroll};
+ const readScroll=source===s&&fork<0?readingOffset():undefined;
+ const state=flow={job,source,sent:payload.contents.at(-2),raw:'',accepted:false,advance:false,wasWriting:v.writing,choiceScroll,readScroll};
  v.pending=true;v.writing=false;render();
  const scene=source.scene;
  const reader=state.reader=new SceneReader(byId[scene.id],savedVisual(byId[scene.id],scene),(p,t)=>{
@@ -623,7 +650,7 @@ async function act(action,source=s,fork=-1,model=v.model){
   // A failed or cancelled request has not replaced the original page.
   // Keep its completed cursor and restore the open composer with the draft.
   v.writing=state.wasWriting;render({alreadyRead:source===s});
-  if(source===s)restoreChoiceScroll(state.choiceScroll);
+  if(source===s){restoreChoiceScroll(state.choiceScroll);restoreReadingScroll(state.readScroll)}
   if(fork>=0){editPast(fork,choice,model);toast(fault==='cancel'?'元の展開を残しました。':failureTitle);return}
   if(fault==='cancel'){toast('生成を止めました。');return}
   if(modal)dismiss();errorPanel(faults[fault]?fault:'format',temporaryService)
@@ -632,7 +659,7 @@ async function act(action,source=s,fork=-1,model=v.model){
 // Only the cursor and scroll offset live alongside the in-memory draft.
 // Restoring a menu, a model change, or a cancelled stream must not send
 // the writer to the end of a long Japanese sentence.
-let draftCursor=null;
+let draftCursor=null,draftChoiceScroll=0;
 function rememberCursor(){
  const area=$('#stage textarea');
  if(!area||area.value!==v.draft||!v.draft)return;
@@ -646,11 +673,17 @@ function restoreCursor(focus=false){
  area.setSelectionRange(a,b,direction||'none');area.scrollTop=y;
 }
 function write(text=v.draft){
- dismiss();v.writing=true;
+ dismiss();const choices=$('.choiceList');
+ if(choices)draftChoiceScroll=choices.scrollTop;
+ v.writing=true;
  if(text!==v.draft)draftCursor=null;
  v.draft=text;render();restoreCursor(true)
 }
-function dispatch(action){
+function focusAppAction(action){
+ const target=stage.querySelector('button[data-a="'+CSS.escape(action)+'"]');
+ target?.focus({preventScroll:true});return !!target
+}
+function dispatch(action,keyboard=false){
  clearTimeout(toastTimer);note.classList.remove('show');
  const [key,value]=action.split(':'),n=Number(value);
  if(busy&&!['close','offline'].includes(key)&&!(modal==='settings'&&key==='setup'))return;
@@ -681,8 +714,8 @@ function dispatch(action){
   case 'load':slots(true);break;
   case 'slot':selectSlot(n);break;
   case 'log':history();break;
-  case 'tab':openTab(value);break;
-  case 'filter':v.filter=value;render();break;
+  case 'tab':openTab(value);if(keyboard)focusAppAction(action);break;
+  case 'filter':v.filter=value;render();if(keyboard)focusAppAction(action);break;
   case 'tag':{
    const t=tags[n],picked=v.localTags;
    if(picked.includes(t))v.localTags=picked.filter(a=>a!==t);
@@ -694,8 +727,14 @@ function dispatch(action){
    if(save())toast('保存しました。明日の朝から反映されます。');
    break
   }
-  case 'person':tabScroll=$('.hubBody').scrollTop;v.detail=value;render();break;
-  case 'back':v.detail=null;render();$('.hubBody').scrollTop=tabScroll;break;
+  case 'person':tabScroll=$('.hubBody').scrollTop;v.detail=value;render();if(keyboard)focusAppAction('back');break;
+  case 'back':{
+   const from='person:'+v.detail;
+   v.detail=null;render();$('.hubBody').scrollTop=tabScroll;
+   // A liked card can disappear while its profile is open. Return to the active filter instead.
+   if(keyboard&&!focusAppAction(from))focusAppAction(v.tab==='grid'?'filter:'+v.filter:'tab:'+v.tab);
+   break
+  }
   case 'like':{
    const scroll=$('.profile')?.scrollTop,action='like:'+value;
    const focused=document.activeElement?.dataset.a===action;
@@ -710,7 +749,7 @@ function dispatch(action){
   case 'finish':finish();break;
   case 'choose':act(s.scene.actions[n]);break;
   case 'write':write();break;
-  case 'choices':v.writing=false;render();break;
+  case 'choices':v.writing=false;render();restoreChoiceScroll(draftChoiceScroll);break;
   case 'send':act(v.draft);break;
   case 'retry':dismiss();act(lastAction);break;
   case 'rewrite':write(lastAction);break;
@@ -789,7 +828,7 @@ document.addEventListener('click',e=>{
  if(!modal&&e.target.closest('[data-advance]')){dispatch('next');return}
  if(!modal&&s?.phase==='play')resumeMovie();
  if(!b||b.disabled||!b.isConnected||(modal&&stage.contains(b)))return;
- dispatch(b.dataset.a);
+ dispatch(b.dataset.a,e.detail===0);
 });
 document.addEventListener('input',e=>{
  if(e.target.id==='search')drawModels();
@@ -813,7 +852,7 @@ document.addEventListener('keydown',e=>{
   return;
  }
  if(!modal&&e.key==='Enter'&&(e.metaKey||e.ctrlKey)&&e.target.matches('#stage textarea')){e.preventDefault();if(v.draft.trim()&&!e.repeat)dispatch('send');return}
- if(e.key==='Escape'){if(modal)cancel();else if(v.hidden)dispatch('restoreUI');else if(flow)dispatch('stop');else if(v.writing)dispatch('choices');else if(v.detail)dispatch('back');else if(s)menu();return}
+ if(e.key==='Escape'){if(modal)cancel();else if(v.hidden)dispatch('restoreUI');else if(flow)dispatch('stop');else if(v.writing)dispatch('choices');else if(v.detail)dispatch('back',true);else if(s)menu();return}
  if(!modal&&!e.repeat&&['Enter',' '].includes(e.key)&&!e.target.closest('button, input, textarea, select, a')&&($('.touchNext')||e.target.closest('.storyText[role=button]'))){e.preventDefault();next()}
 });
 let lastVisibleHeight=0;
@@ -843,9 +882,9 @@ document.addEventListener('visibilitychange',()=>{
   if($('#secret'))$('#secret').type='password'
  }else{refresh();resumeMovie()}
 });
-let parkedChoiceScroll;
+let parkedScroll;
 window.addEventListener('pagehide',()=>{
- pauseMovies();parkedChoiceScroll=parkFlow();
+ pauseMovies();parkedScroll=parkFlow();
  if(lab){lab.reset();memory.clear();sheets.innerHTML=''}
  if($('#secret'))$('#secret').value='';
  apiKey='';if(busy){busy.abort();busy=null}
@@ -859,11 +898,11 @@ window.addEventListener('pageshow',e=>{
  if(!apiKey&&activeMode==='gemini'&&s?.phase==='play'){
   // Only the reader has the key-status control. Do not rebuild the
   // profile list, prologue or travel interlude just to refresh that HUD.
-  const picksOffset=parkedChoiceScroll??$('.choiceList')?.scrollTop;
-  const readOffset=$('.storyText')?.scrollTop;
+  const picksOffset=parkedScroll?.choiceScroll??$('.choiceList')?.scrollTop;
+  const readOffset=parkedScroll?.readScroll??readingOffset();
   render();restoreChoiceScroll(picksOffset);
-  if(readOffset&&$('.storyText'))$('.storyText').scrollTop=readOffset
+  restoreReadingScroll(readOffset)
  }
- parkedChoiceScroll=undefined;resumeMovie();
+ parkedScroll=undefined;resumeMovie();
 });
 viewport();render();
