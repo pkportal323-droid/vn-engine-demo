@@ -171,7 +171,9 @@ export function createWriter(onComplete){
   // together. Split the ink, not the plan: even a split before a pause
   // must keep the punctuation delay and the original cursor positions.
   const grouped=nodes.length===1&&el.dataset.beats!==undefined;
-  const parts=(grouped?Array.from(el.children):nodes).map(node=>{
+  // The two-surface introduction has a plain profile first, then an
+  // exchange. Flatten only its painted runs; both surfaces keep their rest.
+  const parts=nodes.flatMap(node=>node.dataset.beats!==undefined?Array.from(node.children):[node]).map(node=>{
    const value=node.textContent;
    const part={node,value,offset};offset+=value.length;
    if(pos<offset){

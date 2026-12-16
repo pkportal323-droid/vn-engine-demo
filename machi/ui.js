@@ -1,5 +1,5 @@
-import {graphemes} from './letters.js?v=198';
-import {frame,profileLine,erasedDrafts} from './opening.js?v=198';
+import {graphemes} from './letters.js?v=220';
+import {frame,profileLine,erasedDrafts} from './opening.js?v=220';
 import {cast,byId,tags} from './story.js?v=48';
 import {labelFor} from './gemini.js?v=23';
 import {paths} from './icons.js';
@@ -12,6 +12,7 @@ export const line=(action,title,glyph='next',desc='')=>btn(action,icon(glyph)+`<
 const brand='<div class="brand"><img src="./media/machi.svg" alt="">machi</div>';
 const image=(id,cls='')=>`<img src="./media/${id}.webp" alt="" class="${cls}" draggable="false">`;
 let goCard='go-card';
+export function newCardVisit(){goCard='go-card'}
 export function recoverGoCard(img){
  // The compact original standee is already shipped. Reuse it for this
  // visit if the sharper card is unavailable, without retrying every screen.
@@ -20,7 +21,7 @@ export function recoverGoCard(img){
  }
  goCard='';img.hidden=true;img.removeAttribute('src')
 }
-const portrait=(id,cls='')=>`<span aria-hidden="true" class="portrait ${id} ${cls}">${id==='go'?image('bridge','background')+(goCard?image(goCard,'actor'):'<img class="actor" alt="" hidden>'):image(id,'actor')}</span>`;
+const portrait=(id,cls='')=>`<span aria-hidden="true" data-letter="${esc(byId[id].name.slice(0,1))}" class="portrait ${id} ${cls}">${id==='go'?image('bridge','background')+(goCard?image(goCard,'actor'):'<img class="actor" alt="" hidden>'):image(id,'actor')}</span>`;
 const sky=()=>image('morning','dawn');
 const pretty=(key)=>esc(labelFor(key));
 // Rejoin pages split for the tiny screen. Leave the recorded rows and their
@@ -59,8 +60,10 @@ export function narrative(s,auto,still=false,hidden=false){
  const message=f.notify?`<div class="notice"><div>${brand}<small>たった今</small></div><div><strong>今朝のマッチングは <span>${cards.length} 件です。</span></strong><span class="bunch">${cards.map(id=>portrait(id)).join('')}</span></div></div>`:'';
  const bio=f.bio||f.draft?`<div class="introBio ${f.draft?'composing':'written'}"><div>${brand}<b>ひとこと</b></div>${f.draft?(still?'<p class="draftRest">'+erasedDrafts+'</p>':'<p data-trial aria-hidden="true"></p>'):'<p data-letters data-max-cps="18" data-rest="620">'+esc(f.bio)+'</p>'}</div>`:'';
  const end=f.last&&!intro?'machiを開く':'';
- const body=f.beats
-  ?'<p data-letters data-beats aria-label="'+esc(f.copy)+'">'+f.beats.map(t=>'<span aria-hidden="true">'+esc(t)+'</span>').join('')+'</p>'
+ const runs=f.voices||f.beats?.map(t=>['',t]);
+ const style=f.voices?' class="exchange"':f.memory?' class="memory"':'';
+ const body=runs
+  ?'<p data-letters data-beats'+style+' aria-label="'+esc(f.copy)+'">'+runs.map(([voice,t])=>'<span'+(voice?' data-voice="'+esc(voice)+'"':'')+' aria-hidden="true">'+esc(t)+'</span>').join('')+'</p>'
   :'<p data-letters>'+esc(f.copy)+'</p>';
  const page=`${name}${body}<div class="arrowDown"><small>${end}</small>${icon('down',17)}</div>`;
  return `<div class="top"><span class="glass chapter">${chapter}</span><div class="glass tools">${hud.map(([id,label,title])=>btn(id,icon(id,17)+'<small>'+label+'</small>',id==='auto'&&auto?'on':'','aria-label="'+title+'"'+(id==='auto'?' aria-pressed="'+auto+'"':''))).join('')}</div></div>
@@ -86,10 +89,16 @@ function visitPreview(visit){
  }
  return {text:clip.trimEnd()+'…',mine:true}
 }
+// The short invitations fit on one line or break between two clauses.
+// Chat excerpts stay unmodified, including the original attribution.
+function invitation(text){
+ const parts=/^([^。、！？\n]{4,11}[。、！？])([^。、！？\n]{4,11}[。！？])$/u.exec(text);
+ return parts?esc(parts[1])+'<span>'+esc(parts[2])+'</span>':esc(text)
+}
 function card(c,visit){
  const preview=visit&&visitPreview(visit);
  return btn('person:'+c.id,portrait(c.id,'thumb')+`<span class="cardText"><span class="who"><strong>${c.name}</strong><small>${c.age}歳</small>${icon('next',16)}</span>
- <span class="place"><b class="role">${c.role}</b> ${visit?'会った回数　'+visit.count+'回':esc(c.job)}</span><span class="quote">${preview?(preview.mine?'あなた：':'')+esc(preview.text):c.line}</span></span>`,'card');
+ <span class="place"><b class="role">${c.role}</b> ${visit?'会った回数　'+visit.count+'回':esc(c.job)}</span><span class="quote">${preview?(preview.mine?'あなた：':'')+esc(preview.text):invitation(c.line)}</span></span>`,'card');
 }
 function locationHint(s,filter){
  if(filter==='met')return 'もう一度会いたい人を選んで、<br>プロフィールから誘ってみよう。';
@@ -124,7 +133,7 @@ export function refreshTags(root,s,picked){
  root.querySelector('.ownProfile .guidance').textContent=tagTip(picked)
 }
 function own(s,picked){
- return `<div class="myName"><div class="myPortrait">${image('player','selfArt')}</div><div class="myBio"><strong>主人公 <small>32歳</small></strong><p>${esc(profileLine(s))}</p></div></div>
+ return `<div class="myName"><div class="myPortrait" data-letter="俺" aria-hidden="true">${image('player','selfArt')}</div><div class="myBio"><strong>主人公 <small>32歳</small></strong><p>${esc(profileLine(s))}</p></div></div>
  <div class="tagHead"><h2>プロフィール更新</h2><b aria-live="polite">${tagCount(s,picked)}</b></div>
  <div class="tagGrid">${tags.map((t,i)=>btn('tag:'+i,icon('yes',15)+t,'','aria-pressed="'+picked.includes(t)+'"')).join('')}</div>
  <p class="guidance">${tagTip(picked)}</p>
@@ -162,7 +171,7 @@ export function promise(s){
  const a=again?c.name+'さん、また会いたいな。':c.name+'さんに連絡してみよう。';
  const b=again?'返事が来た。今度はどんな話をしよう。':'……よし、会ってくれるみたいだ！';
  const card=`<div class="arrivalWords" aria-label="主人公の台詞"><b>主人公</b><p data-letters data-rest="740">${esc(a)}</p><p data-letters>${esc(b)}</p>${icon('down',17)}</div>`;
- return btn('arrive',card,'full promise darkArrival','aria-label="場面を進める"')
+ return btn('arrive',card,'full promise darkArrival', 'aria-label="'+esc(['主人公',a,b,'場面を進める'].join('　'))+'"')
 }
 // Give a short exchange its own first breath. A break hinted after natural
 // punctuation doesn't change the script, its timing or the copied text.

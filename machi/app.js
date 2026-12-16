@@ -1,15 +1,15 @@
-import {frame,trialLine,erasedDrafts,prepareOpening,setOpeningArt,retireOpening} from './opening.js?v=198';
-import {createWriter,paceFrom} from './letters.js?v=198';
+import {frame,trialLine,erasedDrafts,prepareOpening,setOpeningArt,retireOpening} from './opening.js?v=220';
+import {createWriter,paceFrom} from './letters.js?v=220';
 import {defaultActions,savedVisual} from './scene.js?v=48';
 import {paint,leave,prepare,prepareNextFace,showPassage,resumeMovie,pauseMovies,stageBusy,syncShotVisibility} from './stage.js?v=190';
 import {byId,tags,newStory,addLog,begin,enterEncounter,advanceDay,bookTurn,demoTurn,makePayload,SceneReader,draftLike,rewind,syncTurn,upgradeLog,cast} from './story.js?v=48';
 import {defaults,labelFor,allowedModel,pacificDay,fetchModels,generate} from './gemini.js?v=23';
-import {esc,icon,btn,cta,line,storyLog,title,narrative,hub,profile,promise,play,refreshTags,recoverGoCard} from './ui.js?v=199';
+import {esc,icon,btn,cta,line,storyLog,title,narrative,hub,profile,promise,play,refreshTags,recoverGoCard,newCardVisit} from './ui.js?v=220';
 
 const $=sel=>document.querySelector(sel);
 const stage=$('#stage'),sheets=$('#sheets'),note=$('#toast');
 stage.addEventListener('error',({target})=>{
- if(target.matches?.('.title .dawn'))target.hidden=true
+ if(target.matches?.('.title .dawn,.portrait .background,.myPortrait .selfArt'))target.hidden=true
  else if(target.matches?.('.portrait .actor')){
   if(target.closest('.portrait.go'))recoverGoCard(target);else target.hidden=true
  }
@@ -147,23 +147,32 @@ function refresh(){
  if(auto&&['intro','morning'].includes(s?.phase))clock=setTimeout(next,2150+Math.min(frame(s).copy.length*25,1600));
 }
 let renderedReading=null;
-// A portrait shared by the list and its profile is already on the screen.
-// Keep that exact bitmap for this navigation only. A failed or still loading
-// image stays on the ordinary retry path; nothing is cached in saves.
-function renderHub(view){
- const selector='.portrait img[src]';
- const visible=new Map();
- for(const img of stage.querySelectorAll('.app '+selector)){
-  if(!img.hidden&&img.complete&&img.naturalWidth)visible.set(img.getAttribute('src'),img)
+// One morning's portraits, from the notification to the app. Keep the
+// image element, not just its URL: a reload of a decoded portrait may
+// fail on a train. A failed portrait remains eligible for the next retry.
+// The fixed roster bounds this to six contacts, one backdrop and the hero.
+const contacts=new Map(),contactImage='.portrait img[src],.myPortrait .selfArt[src]';
+const canShow=img=>!img.hidden&&(!img.complete||img.naturalWidth>0);
+function holdFaces(root){
+ for(const img of root.querySelectorAll(contactImage)){
+  if(!canShow(img))continue;
+  img.remove();contacts.set(img.getAttribute('src'),img)
  }
- if(!visible.size){stage.innerHTML=view;return}
- const fresh=document.createElement('template'),moves=[];fresh.innerHTML=view;
- for(const target of fresh.content.querySelectorAll(selector)){
-  const src=target.getAttribute('src'),picture=visible.get(src);
+}
+function renderContacts(root,view){
+ const old=root.querySelector('.app,.notice');
+ if(old)holdFaces(old);
+ if(!contacts.size){root.innerHTML=view;return}
+ const fresh=document.createElement('template'),moves=[];
+ fresh.innerHTML=view;
+ for(const target of fresh.content.querySelectorAll(contactImage)){
+  const src=target.getAttribute('src'),picture=contacts.get(src);
   if(!picture||picture.className!==target.className)continue;
-  visible.delete(src);target.removeAttribute('src');moves.push([target,picture])
+  contacts.delete(src);
+  if(!canShow(picture))continue;
+  target.removeAttribute('src');moves.push([target,picture])
  }
- stage.replaceChildren(fresh.content);
+ root.replaceChildren(fresh.content);
  for(const [target,picture] of moves)target.replaceWith(picture)
 }
 function render({alreadyRead=false}={}){
@@ -174,6 +183,8 @@ function render({alreadyRead=false}={}){
  const opening=s?.phase==='intro'||s?.phase==='morning';
  const arriving=s?.phase==='hub'&&!!stage.querySelector('.openingView');
  const outgoing=stage.firstElementChild;
+ if(!['hub','morning'].includes(s?.phase)){contacts.clear();newCardVisit()}
+ else if(arriving)holdFaces(outgoing);
  if(s&&outgoing?.matches('.title')||!opening&&outgoing?.matches('.openingView'))retireOpening(outgoing);
  const departing=s?.phase==='promise'&&!reducedMotion.matches&&stage.firstElementChild?.matches('.app')?stage.firstElementChild:null;
  const view=!s?title(getSave()?.s,tabOnly('auto')):s.phase==='hub'?(v.detail?profile(s,v.detail):hub(s,v)):s.phase==='promise'?promise(s):s.phase==='play'?play(s,v):narrative(s,auto,!pace,v.hidden);
@@ -221,7 +232,12 @@ function render({alreadyRead=false}={}){
    const ms=picture||notice?(reducedMotion.matches?345:590):(reducedMotion.matches?190:265);
    followPicture(panel,settled,ms,notice,null,()=>beat.poll?.())
   }
-  panel.querySelector('.openingUI').innerHTML=view;
+  const openingUI=panel.querySelector('.openingUI');
+  if(f.notify)renderContacts(openingUI,view);
+  else{
+   if(openingUI.querySelector('.notice'))holdFaces(openingUI);
+   openingUI.innerHTML=view
+  }
   const card=panel.querySelector('[data-trial]');
   // Keep the short phone gestures legible, while letting the narration
   // between them flow. Both remain on one pausable, skippable timeline.
@@ -249,7 +265,7 @@ function render({alreadyRead=false}={}){
      arrival.classList.remove('transitioning');if(arrival.isConnected)refresh()
     })
    }
-  }else if(s?.phase==='hub')renderHub(view);
+  }else if(s?.phase==='hub')renderContacts(stage,view);
   else stage.innerHTML=view;
   if(arriving)stage.firstElementChild.classList.add('arriving');
   if(s?.phase==='promise')writer.bind(stage.firstElementChild,s.scene,pace);
@@ -1128,7 +1144,7 @@ document.addEventListener('pointerdown',e=>{
  ignoreRelease=false;
  press={button:e.target.closest('button[data-a]'),locked:!modal&&changingScene(),
   finishing:!modal&&!v.hidden&&!writer.done()&&e.target.closest('[data-a=next],[data-a=arrive],.storyWindow'),
-  backdrop:e.target.matches('.veil'),reader:!!e.target.closest('[data-a=next],.storyWindow,.restoreUI'),
+  backdrop:e.target.matches('.veil'),reader:!!e.target.closest('[data-a=next],[data-a=arrive],.storyWindow,.restoreUI'),
   id:e.pointerId,x:e.clientX,y:e.clientY};
  if(press.locked||modal||v.hidden||v.writing||!['intro','morning','play'].includes(s?.phase))return;
  if(!e.target.closest('.openingView,.encounterView')||e.target.closest('.pickDock,.top'))return;
@@ -1179,6 +1195,10 @@ document.addEventListener('change',e=>{if(e.target.id==='devRecent'){lab?.input(
 document.addEventListener('keydown',e=>{
  if(e.isComposing||e.keyCode===229)return;
  if(stage.querySelector('.dayCurtain')){if(['Enter',' ','Escape'].includes(e.key))e.preventDefault();return}
+ if(!modal&&s?.phase==='promise'&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&['Enter',' '].includes(e.key)&&
+   (e.target===document.body||e.target.closest?.('.darkArrival'))){
+  e.preventDefault();if(!e.repeat)dispatch('arrive',true);return
+ }
  if(!modal&&e.repeat&&['Enter',' '].includes(e.key)&&e.target.closest('.sceneUI :is([data-a=hide],.restoreUI)')){e.preventDefault();return}
  if(modal&&e.key==='Tab'&&!e.ctrlKey&&!e.metaKey&&!e.altKey){
   const dialog=sheets.querySelector('[role="dialog"]');

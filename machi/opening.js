@@ -4,18 +4,36 @@ export const legacyIntro=commonIntro;
 // A visual break in a narrow speech box isn't a pause in the script.
 // Logs, accessibility, auto-advance and the writer all use the same copy.
 const phrased=(...beats)=>({copy:beats.join(''),beats});
+const exchange=(...voices)=>({copy:voices.map(([,text])=>text).join(''),voices});
+// Only the short authored morning recollections. Honor their own punctuation
+// or an intact clause; never split an arbitrary line from a saved scene.
+function recollection(copy){
+ const sentences=copy.match(/^[^。\n]{5,31}。[^。\n]{5,31}。$/u);
+ if(!sentences)return {copy};
+ const beats=copy.match(/[^。]+。/gu).flatMap(line=>{
+  if(line.length<=16)return [line];
+  for(const mark of ['、','振り返ったときの','電車の音で','開けた瞬間と','誠の店で']){
+   const i=line.indexOf(mark,3);
+   if(i<0)continue;
+   const left=i+mark.length,right=line.length-left;
+   if(left>=5&&left<=16&&right>=5&&right<=16)return [line.slice(0,left),line.slice(left)]
+  }
+  return [line]
+ });
+ return {...phrased(...beats),memory:true}
+}
 // A saved step from the original three-page opening keeps its original meaning.
 export const prologue=[
  {art:'neighbors',shot:'dish',who:'隣の席の男',copy:'「なあ。最後の一個、食う？」'},
  {art:'diner',shot:'table',...phrased('思わず箸を止めた。\n聞かれたのは俺じゃない。隣の席の、','俺と同じくらい肩幅のある男だ。')},
- {art:'neighbors',shot:'pair',copy:'「お前、もう四つ食っただろ」\n「……数えてたのかよ」\n二人とも、ひどく楽しそうに笑った。'},
- {art:'neighbors',shot:'share',copy:'「じゃ、半分こな」\n\nふたりとも、ひと口でいけるくせに。'},
+ {art:'neighbors',shot:'pair',...exchange(['friend','「お前、もう四つ食っただろ」\n'],['inviter','「……数えてたのかよ」\n'],['narrative','二人とも、ひどく楽しそうに笑った。'])},
+ {art:'neighbors',shot:'share',...exchange(['inviter','「じゃ、半分こな」\n\n'],['narrative','ふたりとも、ひと口でいけるくせに。'])},
  {art:'diner',shot:'glance',who:'主人公',copy:'「……いいな、ああいうの」'},
  {art:'walk',shot:'street',...phrased('この街に越して三週間。','駅からの近道は覚えた。','餃子のうまい店も見つけた。')},
  {art:'walk',shot:'street',...phrased('でも、「今からどう？」って','誘える男は、まだひとりもいない。')},
  {art:'walk',shot:'screen',...phrased('川を渡る電車を一本、見送った。\n「machi」を入れ直す。','近くで会える男を探す、','あのマッチングアプリだ。')},
  {art:'walk',shot:'screen',draft:true,copy:'「恋人募集中」と打った。しばらく眺めて、ひと文字ずつ消していく。\n「友だちから」と打つ。親指が止まる。これも消して、考え直した。'},
- {art:'walk',shot:'bio',bio:'餃子のうまい店、見つけました。\nひとりじゃ、ちょっと多くて。',who:'主人公',copy:'「……ほんとは二皿いけるけど」\n\nひとりで笑って、保存を押した。'}
+ {art:'walk',shot:'bio',bio:'餃子のうまい店、見つけました。\nひとりじゃ、ちょっと多くて。',who:'主人公',...exchange(['lead','「……ほんとは二皿いけるけど」\n\n'],['narrative','ひとりで笑って、保存を押した。'])}
 ];
 // A fixed phone recap, shared by normal, tap-to-complete and static modes.
 export const erasedDrafts='<span>恋人募集中</span> → <span>友だちから</span><br>どちらも消した。';
@@ -45,14 +63,15 @@ export function frame(s){
  }
  const step=Math.min(2,Math.max(0,s.step|0));
  const lines=morning(s);
+ const memory=!step&&s.opening===4&&s.day>1&&s.yesterday?recollection(lines[0]):null;
  // A small change of routine after seeing someone again. Read the previous
  // day from the existing contacts, so no transient state enters a save file.
  if(step===0&&Object.values(s.met||{}).some(v=>v?.last===s.day-1&&v.count>1)){
-  return {art:'quiet',shot:'mirror',copy:lines[0],last:false,notify:false};
+  return {art:'quiet',shot:'mirror',...(memory||{copy:lines[0]}),last:false,notify:false};
  }
  const first=s.opening===4&&s.day===1&&s.candidates.length;
  lines[2]=s.candidates.length?'「さて。今日はどんな人だろう」':'「……あの人、どうしてるかな」';
- const page=first?firstMorning[step]:{copy:lines[step]};
+ const page=first?firstMorning[step]:memory||{copy:lines[step]};
  const notify=step===1&&s.candidates.length>0;
  return {art:step===2?'sunrise':'morning',shot:step===2?'coffee':notify?'buzz':'room',who:step===2?'主人公':'',...page,last:step===2,notify};
 }
